@@ -42,4 +42,5 @@ next-env.d.ts
 
 # local sqlite data
 /data/
+/pages-dist/
 
