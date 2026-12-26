@@ -1,13 +1,14 @@
 import { crawlScientistWebpages } from "../src/lib/crawler/monitor";
-import { ensureSeeded, syncPhysicsFromOpenSources } from "../src/lib/ingest/physics";
+import { syncMultiFieldFromOpenSources } from "../src/lib/ingest/multi-field";
+import { ensureSeeded } from "../src/lib/ingest/physics";
 import { getDirectoryStats } from "../src/lib/queries";
 
 async function main() {
   const limitArg = Number(process.argv[2] || "12") || 12;
   await ensureSeeded();
 
-  console.log("1) Refreshing open Physics sources (INSPIRE-HEP + ORCID)...");
-  const sync = await syncPhysicsFromOpenSources();
+  console.log("1) Refreshing open academic sources across all fields...");
+  const sync = await syncMultiFieldFromOpenSources("ALL");
   console.log("Sync result:", sync);
 
   console.log(`2) Running webpage diff monitor on up to ${limitArg} lab URLs...`);

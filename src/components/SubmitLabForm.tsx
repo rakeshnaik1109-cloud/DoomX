@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PHYSICS_SUBFIELDS } from "@/lib/physics-taxonomy";
+import { ACADEMIC_FIELDS, FIELD_SUBFIELDS } from "@/lib/physics-taxonomy";
 
 const COMMON_COUNTRIES = [
   { code: "US", name: "United States" },
@@ -28,10 +28,11 @@ const COMMON_COUNTRIES = [
 export function SubmitLabForm() {
   const [scientistName, setScientistName] = useState("");
   const [title, setTitle] = useState("Professor");
+  const [field, setField] = useState<string>("Physics");
   const [institutionName, setInstitutionName] = useState("");
   const [countryCode, setCountryCode] = useState("CH");
   const [city, setCity] = useState("");
-  const [subfield, setSubfield] = useState<string>(PHYSICS_SUBFIELDS[0]);
+  const [subfield, setSubfield] = useState<string>(FIELD_SUBFIELDS.Physics[0]);
   const [homepageUrl, setHomepageUrl] = useState("");
   const [email, setEmail] = useState("");
   const [orcid, setOrcid] = useState("");
@@ -48,6 +49,8 @@ export function SubmitLabForm() {
   const [error, setError] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
+  const subfieldOptions = FIELD_SUBFIELDS[field] || FIELD_SUBFIELDS.Physics;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -63,6 +66,7 @@ export function SubmitLabForm() {
         body: JSON.stringify({
           scientistName,
           title,
+          field,
           institutionName,
           country: countryObj?.name || countryCode,
           countryCode,
@@ -104,7 +108,7 @@ export function SubmitLabForm() {
 
   return (
     <form onSubmit={handleSubmit} className="panel" style={{ maxWidth: "820px" }}>
-      <h2 className="panel-title">Register a Physicist / Lab Webpage</h2>
+      <h2 className="panel-title">Register a Scientist / Lab Webpage</h2>
 
       {error && (
         <div className="alert alert-error" style={{ marginBottom: "16px" }}>
@@ -153,6 +157,46 @@ export function SubmitLabForm() {
         </div>
 
         <div className="form-field">
+          <label htmlFor="sub-field" className="form-label">
+            Academic Field *
+          </label>
+          <select
+            id="sub-field"
+            className="select"
+            value={field}
+            onChange={(e) => {
+              const nextField = e.target.value;
+              setField(nextField);
+              setSubfield((FIELD_SUBFIELDS[nextField] || FIELD_SUBFIELDS.Physics)[0]);
+            }}
+          >
+            {ACADEMIC_FIELDS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-field">
+          <label htmlFor="sub-subfield" className="form-label">
+            Subfield *
+          </label>
+          <select
+            id="sub-subfield"
+            className="select"
+            value={subfield}
+            onChange={(e) => setSubfield(e.target.value)}
+          >
+            {subfieldOptions.map((sf) => (
+              <option key={sf} value={sf}>
+                {sf}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-field">
           <label htmlFor="sub-inst" className="form-label">
             University / Institute *
           </label>
@@ -195,24 +239,6 @@ export function SubmitLabForm() {
             value={city}
             onChange={(e) => setCity(e.target.value)}
           />
-        </div>
-
-        <div className="form-field">
-          <label htmlFor="sub-subfield" className="form-label">
-            Physics Subfield *
-          </label>
-          <select
-            id="sub-subfield"
-            className="select"
-            value={subfield}
-            onChange={(e) => setSubfield(e.target.value)}
-          >
-            {PHYSICS_SUBFIELDS.map((sf) => (
-              <option key={sf} value={sf}>
-                {sf}
-              </option>
-            ))}
-          </select>
         </div>
 
         <div className="form-field full">

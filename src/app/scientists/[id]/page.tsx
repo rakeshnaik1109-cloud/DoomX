@@ -1,11 +1,14 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { BookmarkButton } from "@/components/BookmarkButton";
+import { ClaimProfileDrawer } from "@/components/ClaimProfileDrawer";
 import { CrawlTriggerButton } from "@/components/CrawlTriggerButton";
 import { ensureSeeded } from "@/lib/ingest/physics";
 import { countryCodeToFlag } from "@/lib/physics-taxonomy";
-import { getScientistById } from "@/lib/queries";
+import { getScientistById, getWatchlistData } from "@/lib/queries";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -23,6 +26,11 @@ async function ScientistProfileContent({ params }: PageProps) {
   }
 
   const { scientist, vacancies, updates, snapshot } = data;
+  const cookieStore = await cookies();
+  const sessionKey = cookieStore.get("doomx_uid")?.value || "";
+  const bookmarkedIds = sessionKey
+    ? new Set(getWatchlistData(sessionKey).bookmarkedIds)
+    : new Set<string>();
 
   return (
     <>
@@ -30,7 +38,7 @@ async function ScientistProfileContent({ params }: PageProps) {
         <div className="container">
           <div style={{ marginBottom: "14px" }}>
             <Link href="/" className="inline-link">
-              ← Back to Global Physics Directory
+              ← Back to Global Scientist Directory
             </Link>
           </div>
 
@@ -44,14 +52,14 @@ async function ScientistProfileContent({ params }: PageProps) {
               <h1 className="page-title">{scientist.name}</h1>
               <p className="page-subtitle">
                 {scientist.title} at{" "}
-                <strong>{scientist.institution_name || "Physics Research Center"}</strong>
+                <strong>{scientist.institution_name || "Research Institute"}</strong>
               </p>
 
               <div className="tags-row" style={{ marginTop: "14px" }}>
                 {scientist.subfields.map((sf) => (
                   <Link
                     key={sf}
-                    href={`/?subfield=${encodeURIComponent(sf)}`}
+                    href={`/?field=${encodeURIComponent(scientist.primary_field)}&subfield=${encodeURIComponent(sf)}`}
                     className="tag"
                   >
                     {sf}
@@ -66,6 +74,11 @@ async function ScientistProfileContent({ params }: PageProps) {
             </div>
 
             <div className="card-links">
+              <BookmarkButton
+                itemType="scientist"
+                itemId={scientist.id}
+                initialSaved={bookmarkedIds.has(`scientist:${scientist.id}`)}
+              />
               {scientist.homepage_url && (
                 <a
                   href={scientist.homepage_url}
@@ -157,6 +170,11 @@ async function ScientistProfileContent({ params }: PageProps) {
                         {vac.description}
                       </p>
                       <div className="card-links">
+                        <BookmarkButton
+                          itemType="vacancy"
+                          itemId={vac.id}
+                          initialSaved={bookmarkedIds.has(`vacancy:${vac.id}`)}
+                        />
                         {vac.apply_url && (
                           <a
                             href={vac.apply_url}
@@ -234,11 +252,19 @@ async function ScientistProfileContent({ params }: PageProps) {
                     </div>
                   </div>
                 )}
-                <div style={{ marginTop: "6px" }}>
+                <div style={{ marginTop: "6px", display: "flex", flexDirection: "column", gap: "8px" }}>
                   <CrawlTriggerButton
                     scientistId={scientist.id}
                     variant="secondary"
                     label="↻ Check Webpage Now"
+                  />
+                  <ClaimProfileDrawer
+                    scientistId={scientist.id}
+                    initialTitle={scientist.title}
+                    initialLabUrl={scientist.lab_url || scientist.homepage_url || ""}
+                    initialEmail={scientist.email || ""}
+                    initialOrcid={scientist.orcid || ""}
+                    initialSummary={scientist.research_summary || ""}
                   />
                 </div>
               </div>

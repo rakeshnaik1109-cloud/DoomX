@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { countryCodeToFlag } from "@/lib/physics-taxonomy";
 import type { FacetItem, Vacancy } from "@/lib/types";
+import { BookmarkButton } from "./BookmarkButton";
 
 interface VacanciesResponse {
   vacancies: Vacancy[];
@@ -13,6 +14,7 @@ interface VacanciesResponse {
   limit: number;
   totalPages: number;
   facets: {
+    fields: FacetItem[];
     degrees: FacetItem[];
     countries: FacetItem[];
     subfields: FacetItem[];
@@ -21,8 +23,10 @@ interface VacanciesResponse {
 
 interface Props {
   initialData: VacanciesResponse;
+  initialBookmarkedIds: string[];
   initialFilters: {
     q: string;
+    field: string;
     degree: string;
     country: string;
     subfield: string;
@@ -33,11 +37,16 @@ interface Props {
 
 const DEGREE_TABS = ["ALL", "PhD", "PostDoc", "Master", "Faculty", "Research Assistant"];
 
-export function VacanciesExplorer({ initialData, initialFilters }: Props) {
+export function VacanciesExplorer({
+  initialData,
+  initialBookmarkedIds,
+  initialFilters,
+}: Props) {
   const router = useRouter();
   const [prevInitial, setPrevInitial] = useState<VacanciesResponse>(initialData);
   const [data, setData] = useState<VacanciesResponse>(initialData);
   const [q, setQ] = useState(initialFilters.q);
+  const [field, setField] = useState(initialFilters.field);
   const [degree, setDegree] = useState(initialFilters.degree);
   const [country, setCountry] = useState(initialFilters.country);
   const [subfield, setSubfield] = useState(initialFilters.subfield);
@@ -45,13 +54,19 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
   const [page, setPage] = useState(initialFilters.page);
   const [loading, setLoading] = useState(false);
 
+  const bookmarkedSet = new Set(initialBookmarkedIds);
+
   if (prevInitial !== initialData) {
     setPrevInitial(initialData);
     setData(initialData);
+    setField(initialFilters.field);
+    setCountry(initialFilters.country);
+    setSubfield(initialFilters.subfield);
   }
 
   async function runQuery(next: {
     q?: string;
+    field?: string;
     degree?: string;
     country?: string;
     subfield?: string;
@@ -59,6 +74,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
     page?: number;
   }) {
     const nextQ = next.q !== undefined ? next.q : q;
+    const nextField = next.field !== undefined ? next.field : field;
     const nextDegree = next.degree !== undefined ? next.degree : degree;
     const nextCountry = next.country !== undefined ? next.country : country;
     const nextSubfield = next.subfield !== undefined ? next.subfield : subfield;
@@ -66,6 +82,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
     const nextPage = next.page !== undefined ? next.page : 1;
 
     setQ(nextQ);
+    setField(nextField);
     setDegree(nextDegree);
     setCountry(nextCountry);
     setSubfield(nextSubfield);
@@ -75,6 +92,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
 
     const sp = new URLSearchParams();
     if (nextQ.trim()) sp.set("q", nextQ.trim());
+    if (nextField !== "ALL") sp.set("field", nextField);
     if (nextDegree !== "ALL") sp.set("degree", nextDegree);
     if (nextCountry !== "ALL") sp.set("country", nextCountry);
     if (nextSubfield !== "ALL") sp.set("subfield", nextSubfield);
@@ -98,6 +116,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
   function resetAll() {
     runQuery({
       q: "",
+      field: "ALL",
       degree: "ALL",
       country: "ALL",
       subfield: "ALL",
@@ -108,6 +127,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
 
   const hasFilters =
     q.trim() !== "" ||
+    field !== "ALL" ||
     degree !== "ALL" ||
     country !== "ALL" ||
     subfield !== "ALL";
@@ -144,7 +164,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
               id="vacancy-search-input"
               type="search"
               className="input"
-              placeholder="Neutrino, Quantum, ETH..."
+              placeholder="Neutrino, ML, ETH..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -153,6 +173,31 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
             </button>
           </div>
         </form>
+
+        <div className="filter-group">
+          <span className="filter-label">Academic Field</span>
+          <div className="facet-scroll" style={{ maxHeight: "150px" }}>
+            <button
+              type="button"
+              className={`facet-item${field === "ALL" ? " active" : ""}`}
+              onClick={() => runQuery({ field: "ALL", subfield: "ALL", page: 1 })}
+            >
+              <span className="facet-name">All Fields</span>
+              <span className="facet-count">{data.facets.fields.length}</span>
+            </button>
+            {data.facets.fields.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                className={`facet-item${field === item.value ? " active" : ""}`}
+                onClick={() => runQuery({ field: item.value, subfield: "ALL", page: 1 })}
+              >
+                <span className="facet-name">{item.label}</span>
+                <span className="facet-count">{item.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="filter-group">
           <span className="filter-label">Degree / Role Level</span>
@@ -172,7 +217,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
         </div>
 
         <div className="filter-group">
-          <span className="filter-label">Physics Subfield</span>
+          <span className="filter-label">Subfield</span>
           <div className="facet-scroll">
             <button
               type="button"
@@ -228,7 +273,8 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
         <div className="results-toolbar">
           <div className="results-meta">
             Showing <strong>{data.vacancies.length}</strong> of{" "}
-            <strong>{data.total}</strong> open Physics vacancies
+            <strong>{data.total}</strong> open academic vacancies
+            {field !== "ALL" ? ` in ${field}` : ""}
             {loading ? " · Updating..." : ""}
           </div>
 
@@ -275,6 +321,17 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
                       >
                         {vac.degree_level}
                       </span>
+                      <span
+                        className="tag"
+                        style={{
+                          background: "var(--accent-soft)",
+                          color: "var(--accent)",
+                          borderColor: "var(--accent-border)",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {vac.field}
+                      </span>
                       <span className="tag">{vac.subfield}</span>
                       {vac.funding_info && (
                         <span
@@ -301,7 +358,7 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
                 <div className="vacancy-meta-row">
                   <span>
                     <strong>Institution:</strong>{" "}
-                    {vac.institution_name || "Physics Research Center"}
+                    {vac.institution_name || "Research Institute"}
                     {vac.city ? ` (${vac.city})` : ""}
                   </span>
                   {vac.scientist_name && vac.scientist_id && (
@@ -327,6 +384,11 @@ export function VacanciesExplorer({ initialData, initialFilters }: Props) {
                     Source: {vac.source} · Updated {vac.updated_at.slice(0, 10)}
                   </span>
                   <div className="card-links">
+                    <BookmarkButton
+                      itemType="vacancy"
+                      itemId={vac.id}
+                      initialSaved={bookmarkedSet.has(`vacancy:${vac.id}`)}
+                    />
                     {vac.scientist_id && (
                       <Link
                         href={`/scientists/${encodeURIComponent(vac.scientist_id)}`}

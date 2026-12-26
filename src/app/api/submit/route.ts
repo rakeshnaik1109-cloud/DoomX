@@ -36,6 +36,7 @@ export async function POST(request: Request) {
     const result = createCommunitySubmission({
       scientistName,
       title: body.title ? String(body.title).trim() : undefined,
+      field: body.field ? String(body.field).trim() : "Physics",
       institutionName,
       country,
       countryCode,

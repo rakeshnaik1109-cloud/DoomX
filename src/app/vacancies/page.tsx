@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { VacanciesExplorer } from "@/components/VacanciesExplorer";
 import { ensureSeeded } from "@/lib/ingest/physics";
-import { getDirectoryStats, searchVacancies } from "@/lib/queries";
+import {
+  getDirectoryStats,
+  getWatchlistData,
+  searchVacancies,
+} from "@/lib/queries";
 
 export const metadata: Metadata = {
-  title: "PhD, PostDoc & Master Physics Vacancies — DoomX Academia",
+  title: "PhD, PostDoc & Master Academic Vacancies — DoomX Academia",
   description:
-    "Filter live open PhD, PostDoc, Master, and Faculty positions in Physics across countries and research subfields.",
+    "Filter live open PhD, PostDoc, Master, and Faculty positions across countries, academic fields, and research subfields.",
 };
 
 interface PageProps {
@@ -36,15 +41,23 @@ async function VacanciesContent({
   const sp = await searchParams;
 
   const q = getParam(sp, "q");
+  const field = getParam(sp, "field", "ALL");
   const degree = getParam(sp, "degree", "ALL");
   const country = getParam(sp, "country", "ALL");
   const subfield = getParam(sp, "subfield", "ALL");
   const sort = (getParam(sp, "sort", "recent") as "recent" | "deadline") || "recent";
   const page = Math.max(1, Number(getParam(sp, "page", "1")) || 1);
 
+  const cookieStore = await cookies();
+  const sessionKey = cookieStore.get("doomx_uid")?.value || "";
+  const bookmarkedIds = sessionKey
+    ? getWatchlistData(sessionKey).bookmarkedIds
+    : [];
+
   const stats = getDirectoryStats();
   const initialData = searchVacancies({
     q: q || undefined,
+    field,
     degree,
     country,
     subfield,
@@ -62,16 +75,21 @@ async function VacanciesContent({
             <div>
               <div className="hero-kicker">Live Academic Opportunities</div>
               <h1 className="page-title">
-                Global PhD, PostDoc &amp; Master Physics Vacancies
+                Global PhD, PostDoc &amp; Master Vacancies
               </h1>
               <p className="page-subtitle">
                 Every open position is linked directly to its host institution,
-                country, physics subfield, and supervising scientist profile.
+                country, academic field, and supervising scientist profile.
               </p>
             </div>
-            <Link href="/submit" className="btn btn-primary" id="vac-cta-submit">
-              + Post Lab Vacancy
-            </Link>
+            <div className="card-links">
+              <Link href="/watchlist" className="btn btn-secondary">
+                ★ Saved Alerts
+              </Link>
+              <Link href="/submit" className="btn btn-primary" id="vac-cta-submit">
+                + Post Lab Vacancy
+              </Link>
+            </div>
           </div>
 
           <div className="stats-strip">
@@ -99,7 +117,8 @@ async function VacanciesContent({
         <div className="container">
           <VacanciesExplorer
             initialData={initialData}
-            initialFilters={{ q, degree, country, subfield, sort, page }}
+            initialBookmarkedIds={bookmarkedIds}
+            initialFilters={{ q, field, degree, country, subfield, sort, page }}
           />
         </div>
       </main>
@@ -113,7 +132,7 @@ export default function VacanciesPage({ searchParams }: PageProps) {
       fallback={
         <main className="main-content">
           <div className="container">
-            <div className="panel">Loading global Physics vacancies...</div>
+            <div className="panel">Loading global academic vacancies...</div>
           </div>
         </main>
       }

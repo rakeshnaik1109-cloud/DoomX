@@ -15,12 +15,52 @@ export const PHYSICS_SUBFIELDS = [
 
 export const ACADEMIC_FIELDS = [
   { id: "Physics", label: "Physics", status: "active" as const },
-  { id: "Computer Science", label: "Computer Science", status: "upcoming" as const },
-  { id: "Biology & Life Sciences", label: "Biology & Life Sciences", status: "upcoming" as const },
-  { id: "Chemistry", label: "Chemistry", status: "upcoming" as const },
-  { id: "Mathematics", label: "Mathematics", status: "upcoming" as const },
-  { id: "Earth & Climate Science", label: "Earth & Climate Science", status: "upcoming" as const },
+  { id: "Computer Science", label: "Computer Science", status: "active" as const },
+  { id: "Biology & Life Sciences", label: "Biology & Life Sciences", status: "active" as const },
+  { id: "Chemistry", label: "Chemistry", status: "active" as const },
+  { id: "Mathematics", label: "Mathematics", status: "active" as const },
+  { id: "Earth & Climate Science", label: "Earth & Climate Science", status: "active" as const },
 ] as const;
+
+export const FIELD_SUBFIELDS: Record<string, readonly string[]> = {
+  Physics: PHYSICS_SUBFIELDS,
+  "Computer Science": [
+    "Artificial Intelligence & Machine Learning",
+    "Systems & Distributed Computing",
+    "Cryptography & Security",
+    "Computer Vision & Robotics",
+    "Algorithms & Complexity Theory",
+    "Human-Computer Interaction",
+  ],
+  "Biology & Life Sciences": [
+    "Molecular & Cell Biology",
+    "Genomics & Bioinformatics",
+    "Neuroscience & Neural Circuits",
+    "Structural Biology & Cryo-EM",
+    "Synthetic Biology",
+    "Ecology & Evolutionary Biology",
+  ],
+  Chemistry: [
+    "Organic & Medicinal Chemistry",
+    "Catalysis & Materials Chemistry",
+    "Computational & Quantum Chemistry",
+    "Analytical & Physical Chemistry",
+    "Electrochemistry & Clean Energy",
+  ],
+  Mathematics: [
+    "Pure Mathematics & Algebra",
+    "Partial Differential Equations",
+    "Probability & Statistics",
+    "Geometry & Topology",
+    "Applied & Computational Math",
+  ],
+  "Earth & Climate Science": [
+    "Climate Modeling & Atmospheric Science",
+    "Geophysics & Seismology",
+    "Oceanography & Marine Science",
+    "Geochemistry & Planetary Science",
+  ],
+};
 
 export function mapArxivCategoriesToSubfields(categories: string[] = []): string[] {
   const mapped = new Set<string>();
@@ -146,6 +186,7 @@ export const COUNTRY_CENTROIDS: Record<string, { lat: number; lng: number; regio
   IL: { lat: 31.0, lng: 34.8, region: "Middle East" },
   SA: { lat: 23.8, lng: 45.0, region: "Middle East" },
   AE: { lat: 23.4, lng: 53.8, region: "Middle East" },
+  IR: { lat: 32.4, lng: 53.7, region: "Middle East" },
   TR: { lat: 38.9, lng: 35.2, region: "Middle East" },
   IN: { lat: 20.5, lng: 78.9, region: "Asia" },
   CN: { lat: 35.8, lng: 104.1, region: "Asia" },
@@ -153,9 +194,25 @@ export const COUNTRY_CENTROIDS: Record<string, { lat: number; lng: number; regio
   KR: { lat: 35.9, lng: 127.7, region: "Asia" },
   SG: { lat: 1.3, lng: 103.8, region: "Asia" },
   TW: { lat: 23.6, lng: 120.9, region: "Asia" },
+  HK: { lat: 22.3, lng: 114.2, region: "Asia" },
   PK: { lat: 30.3, lng: 69.3, region: "Asia" },
+  BD: { lat: 23.7, lng: 90.3, region: "Asia" },
+  ID: { lat: -0.8, lng: 113.9, region: "Asia" },
+  MY: { lat: 4.2, lng: 101.9, region: "Asia" },
+  TH: { lat: 15.8, lng: 100.9, region: "Asia" },
+  VN: { lat: 14.0, lng: 108.2, region: "Asia" },
+  PH: { lat: 12.8, lng: 121.7, region: "Asia" },
   AU: { lat: -25.2, lng: 133.7, region: "Oceania" },
   NZ: { lat: -40.9, lng: 174.8, region: "Oceania" },
   ZA: { lat: -30.5, lng: 22.9, region: "Africa" },
   EG: { lat: 26.8, lng: 30.8, region: "Africa" },
+  NG: { lat: 9.1, lng: 8.7, region: "Africa" },
+  KE: { lat: -0.0, lng: 37.9, region: "Africa" },
+  CO: { lat: 4.6, lng: -74.3, region: "South America" },
+  PE: { lat: -9.2, lng: -75.0, region: "South America" },
+  RU: { lat: 61.5, lng: 105.3, region: "Europe" },
+  UA: { lat: 48.4, lng: 31.2, region: "Europe" },
+  SK: { lat: 48.7, lng: 19.7, region: "Europe" },
+  RS: { lat: 44.0, lng: 21.0, region: "Europe" },
+  BG: { lat: 42.7, lng: 25.5, region: "Europe" },
 };

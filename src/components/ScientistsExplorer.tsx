@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { countryCodeToFlag } from "@/lib/physics-taxonomy";
 import type { FacetItem, Scientist } from "@/lib/types";
+import { BookmarkButton } from "./BookmarkButton";
 
 interface ScientistsResponse {
   scientists: Scientist[];
@@ -13,6 +14,7 @@ interface ScientistsResponse {
   limit: number;
   totalPages: number;
   facets: {
+    fields: FacetItem[];
     countries: FacetItem[];
     subfields: FacetItem[];
   };
@@ -20,8 +22,10 @@ interface ScientistsResponse {
 
 interface Props {
   initialData: ScientistsResponse;
+  initialBookmarkedIds: string[];
   initialFilters: {
     q: string;
+    field: string;
     country: string;
     subfield: string;
     degree: string;
@@ -51,11 +55,16 @@ function formatRelativeDate(iso: string | null): string {
   return `Updated ${date.toISOString().slice(0, 10)}`;
 }
 
-export function ScientistsExplorer({ initialData, initialFilters }: Props) {
+export function ScientistsExplorer({
+  initialData,
+  initialBookmarkedIds,
+  initialFilters,
+}: Props) {
   const router = useRouter();
   const [prevInitial, setPrevInitial] = useState<ScientistsResponse>(initialData);
   const [data, setData] = useState<ScientistsResponse>(initialData);
   const [q, setQ] = useState(initialFilters.q);
+  const [field, setField] = useState(initialFilters.field);
   const [country, setCountry] = useState(initialFilters.country);
   const [subfield, setSubfield] = useState(initialFilters.subfield);
   const [degree, setDegree] = useState(
@@ -69,13 +78,19 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
   const [page, setPage] = useState(initialFilters.page);
   const [loading, setLoading] = useState(false);
 
+  const bookmarkedSet = new Set(initialBookmarkedIds);
+
   if (prevInitial !== initialData) {
     setPrevInitial(initialData);
     setData(initialData);
+    setField(initialFilters.field);
+    setCountry(initialFilters.country);
+    setSubfield(initialFilters.subfield);
   }
 
   async function runQuery(next: {
     q?: string;
+    field?: string;
     country?: string;
     subfield?: string;
     degree?: string;
@@ -83,6 +98,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
     page?: number;
   }) {
     const nextQ = next.q !== undefined ? next.q : q;
+    const nextField = next.field !== undefined ? next.field : field;
     const nextCountry = next.country !== undefined ? next.country : country;
     const nextSubfield = next.subfield !== undefined ? next.subfield : subfield;
     const nextDegree = next.degree !== undefined ? next.degree : degree;
@@ -90,6 +106,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
     const nextPage = next.page !== undefined ? next.page : 1;
 
     setQ(nextQ);
+    setField(nextField);
     setCountry(nextCountry);
     setSubfield(nextSubfield);
     setDegree(nextDegree);
@@ -99,6 +116,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
 
     const sp = new URLSearchParams();
     if (nextQ.trim()) sp.set("q", nextQ.trim());
+    if (nextField !== "ALL") sp.set("field", nextField);
     if (nextCountry !== "ALL") sp.set("country", nextCountry);
     if (nextSubfield !== "ALL") sp.set("subfield", nextSubfield);
     if (nextDegree === "OPEN_ANY") {
@@ -126,6 +144,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
   function resetAll() {
     runQuery({
       q: "",
+      field: "ALL",
       country: "ALL",
       subfield: "ALL",
       degree: "ALL",
@@ -136,6 +155,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
 
   const hasActiveFilters =
     q.trim() !== "" ||
+    field !== "ALL" ||
     country !== "ALL" ||
     subfield !== "ALL" ||
     degree !== "ALL";
@@ -172,7 +192,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
               id="scientist-search-input"
               type="search"
               className="input"
-              placeholder="Name, CERN, Quantum..."
+              placeholder="Name, CERN, CRISPR, ML..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -181,6 +201,32 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
             </button>
           </div>
         </form>
+
+        <div className="filter-group">
+          <span className="filter-label">Academic Field</span>
+          <div className="facet-scroll" style={{ maxHeight: "180px" }}>
+            <button
+              type="button"
+              className={`facet-item${field === "ALL" ? " active" : ""}`}
+              onClick={() => runQuery({ field: "ALL", subfield: "ALL", page: 1 })}
+            >
+              <span className="facet-name">All Fields</span>
+              <span className="facet-count">{data.facets.fields.length}</span>
+            </button>
+            {data.facets.fields.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                id={`facet-field-${item.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                className={`facet-item${field === item.value ? " active" : ""}`}
+                onClick={() => runQuery({ field: item.value, subfield: "ALL", page: 1 })}
+              >
+                <span className="facet-name">{item.label}</span>
+                <span className="facet-count">{item.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="filter-group">
           <span className="filter-label">Open Vacancies</span>
@@ -200,14 +246,14 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
         </div>
 
         <div className="filter-group">
-          <span className="filter-label">Physics Subfield</span>
+          <span className="filter-label">Subfield</span>
           <div className="facet-scroll">
             <button
               type="button"
               className={`facet-item${subfield === "ALL" ? " active" : ""}`}
               onClick={() => runQuery({ subfield: "ALL", page: 1 })}
             >
-              <span className="facet-name">All Physics Subfields</span>
+              <span className="facet-name">All Subfields</span>
               <span className="facet-count">{data.total}</span>
             </button>
             {data.facets.subfields.map((item) => (
@@ -256,7 +302,8 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
         <div className="results-toolbar">
           <div className="results-meta">
             Showing <strong>{data.scientists.length}</strong> of{" "}
-            <strong>{data.total}</strong> indexed physicists
+            <strong>{data.total}</strong> indexed scientists
+            {field !== "ALL" ? ` in ${field}` : ""}
             {loading ? " · Updating..." : ""}
           </div>
 
@@ -286,7 +333,7 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
         {data.scientists.length === 0 ? (
           <div className="empty-state">
             <p style={{ fontWeight: 600, marginBottom: "8px" }}>
-              No physicists matched the selected filters.
+              No scientists matched the selected filters.
             </p>
             <p style={{ fontSize: "0.88rem", marginBottom: "16px" }}>
               Try clearing a country or subfield filter, or register a new research lab webpage.
@@ -318,6 +365,17 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
                 </div>
 
                 <div className="tags-row">
+                  <span
+                    className="tag"
+                    style={{
+                      background: "var(--accent-soft)",
+                      color: "var(--accent)",
+                      borderColor: "var(--accent-border)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {sci.primary_field}
+                  </span>
                   {sci.subfields.slice(0, 2).map((sf) => (
                     <span key={sf} className="tag">
                       {sf}
@@ -346,16 +404,11 @@ export function ScientistsExplorer({ initialData, initialFilters }: Props) {
                   </span>
 
                   <div className="card-links">
-                    {sci.homepage_url && (
-                      <a
-                        href={sci.homepage_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-link"
-                      >
-                        Webpage ↗
-                      </a>
-                    )}
+                    <BookmarkButton
+                      itemType="scientist"
+                      itemId={sci.id}
+                      initialSaved={bookmarkedSet.has(`scientist:${sci.id}`)}
+                    />
                     <Link
                       href={`/scientists/${encodeURIComponent(sci.id)}`}
                       className="btn btn-secondary btn-sm"

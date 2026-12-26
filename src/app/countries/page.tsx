@@ -2,21 +2,33 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { WorldFootprintMap } from "@/components/WorldFootprintMap";
 import { ensureSeeded } from "@/lib/ingest/physics";
-import { COUNTRY_CENTROIDS, countryCodeToFlag } from "@/lib/physics-taxonomy";
-import { getCountryBreakdown, getDirectoryStats } from "@/lib/queries";
+import {
+  ACADEMIC_FIELDS,
+  COUNTRY_CENTROIDS,
+  countryCodeToFlag,
+} from "@/lib/physics-taxonomy";
+import { getCountryBreakdown } from "@/lib/queries";
 
 export const metadata: Metadata = {
   title: "Global Footprint by Country — DoomX Academia",
   description:
-    "Explore indexed physicists and open PhD, PostDoc, and Master vacancies across countries and world regions.",
+    "Explore indexed scientists and open PhD, PostDoc, and Master vacancies across countries and academic disciplines.",
 };
 
-async function CountriesContent() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+async function CountriesContent({ searchParams }: PageProps) {
   await connection();
   await ensureSeeded();
-  const stats = getDirectoryStats();
-  const countries = getCountryBreakdown();
+  const sp = await searchParams;
+  const rawField = sp.field;
+  const field = (Array.isArray(rawField) ? rawField[0] : rawField) || "ALL";
+
+  const countries = getCountryBreakdown(field);
   const maxScientists = Math.max(1, ...countries.map((c) => c.scientists_count));
 
   return (
@@ -27,22 +39,43 @@ async function CountriesContent() {
             <div>
               <div className="hero-kicker">Global Distribution</div>
               <h1 className="page-title">
-                Physics Research Footprint Across {stats.total_countries} Countries
+                Academic Research Footprint Across {countries.length} Countries
               </h1>
               <p className="page-subtitle">
-                Select any country to jump directly into its indexed scientists or
-                active PhD, PostDoc, and Master vacancies.
+                Select a discipline or click any country marker on the world map
+                to inspect indexed scientists and open PhD, PostDoc, and Master
+                vacancies.
               </p>
             </div>
             <Link href="/vacancies" className="btn btn-primary">
               Browse All Open Vacancies →
             </Link>
           </div>
+
+          <div className="chip-grid" style={{ marginTop: "18px" }}>
+            <Link
+              href="/countries"
+              className={`filter-chip${field === "ALL" ? " active" : ""}`}
+            >
+              All Fields
+            </Link>
+            {ACADEMIC_FIELDS.map((f) => (
+              <Link
+                key={f.id}
+                href={`/countries?field=${encodeURIComponent(f.id)}`}
+                className={`filter-chip${field === f.id ? " active" : ""}`}
+              >
+                {f.label}
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 
       <main className="main-content">
         <div className="container">
+          <WorldFootprintMap countries={countries} />
+
           <div className="country-grid">
             {countries.map((c) => {
               const region =
@@ -51,6 +84,8 @@ async function CountriesContent() {
                 8,
                 Math.round((c.scientists_count / maxScientists) * 100)
               );
+              const fieldSuffix =
+                field !== "ALL" ? `&field=${encodeURIComponent(field)}` : "";
               return (
                 <article key={c.country_code} className="country-card">
                   <div className="country-card-head">
@@ -93,13 +128,13 @@ async function CountriesContent() {
 
                   <div className="card-footer">
                     <Link
-                      href={`/?country=${c.country_code}`}
+                      href={`/?country=${c.country_code}${fieldSuffix}`}
                       className="inline-link"
                     >
-                      Physicists ({c.scientists_count}) →
+                      Scientists ({c.scientists_count}) →
                     </Link>
                     <Link
-                      href={`/vacancies?country=${c.country_code}`}
+                      href={`/vacancies?country=${c.country_code}${fieldSuffix}`}
                       className="inline-link"
                     >
                       Vacancies ({c.open_vacancies_count}) →
@@ -115,18 +150,18 @@ async function CountriesContent() {
   );
 }
 
-export default function CountriesPage() {
+export default function CountriesPage(props: PageProps) {
   return (
     <Suspense
       fallback={
         <main className="main-content">
           <div className="container">
-            <div className="panel">Loading global country breakdown...</div>
+            <div className="panel">Loading global country footprint...</div>
           </div>
         </main>
       }
     >
-      <CountriesContent />
+      <CountriesContent searchParams={props.searchParams} />
     </Suspense>
   );
 }

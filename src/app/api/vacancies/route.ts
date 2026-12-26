@@ -6,6 +6,7 @@ export async function GET(request: NextRequest) {
   await ensureSeeded();
   const sp = request.nextUrl.searchParams;
   const q = sp.get("q") || undefined;
+  const field = sp.get("field") || undefined;
   const degree = sp.get("degree") || undefined;
   const country = sp.get("country") || undefined;
   const subfield = sp.get("subfield") || undefined;
@@ -16,6 +17,7 @@ export async function GET(request: NextRequest) {
 
   const data = searchVacancies({
     q,
+    field,
     degree,
     country,
     subfield,

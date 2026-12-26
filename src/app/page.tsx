@@ -1,9 +1,14 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ScientistsExplorer } from "@/components/ScientistsExplorer";
 import { ensureSeeded } from "@/lib/ingest/physics";
-import { getDirectoryStats, searchScientists } from "@/lib/queries";
+import {
+  getDirectoryStats,
+  getWatchlistData,
+  searchScientists,
+} from "@/lib/queries";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -29,6 +34,7 @@ async function ScientistsDirectoryContent({
   const sp = await searchParams;
 
   const q = getParam(sp, "q");
+  const field = getParam(sp, "field", "ALL");
   const country = getParam(sp, "country", "ALL");
   const subfield = getParam(sp, "subfield", "ALL");
   const degree = getParam(sp, "degree", "ALL");
@@ -38,9 +44,16 @@ async function ScientistsDirectoryContent({
     "vacancies";
   const page = Math.max(1, Number(getParam(sp, "page", "1")) || 1);
 
+  const cookieStore = await cookies();
+  const sessionKey = cookieStore.get("doomx_uid")?.value || "";
+  const bookmarkedIds = sessionKey
+    ? getWatchlistData(sessionKey).bookmarkedIds
+    : [];
+
   const stats = getDirectoryStats();
   const initialData = searchScientists({
     q: q || undefined,
+    field,
     country,
     subfield,
     degree,
@@ -57,20 +70,24 @@ async function ScientistsDirectoryContent({
           <div className="hero-top">
             <div>
               <div className="hero-kicker">
-                Phase 1 &amp; 2 · Global Physics Index
+                Unified Global Academia Platform · All Disciplines Live
               </div>
               <h1 className="page-title">
-                Every Physicist &amp; Open Academic Position, Unified
+                Every Scientist &amp; Academic Opening Around the World
               </h1>
               <p className="page-subtitle">
-                Continuously indexing physics researchers, university lab webpages,
-                and open PhD, PostDoc, and Master vacancies across the globe—searchable
-                by country, subfield, and degree level.
+                Indexing researchers across Physics, Computer Science, Biology,
+                Chemistry, Mathematics, and Earth Science—with continuous lab
+                webpage monitoring and live PhD, PostDoc, and Master vacancy
+                filtering.
               </p>
             </div>
             <div className="card-links">
               <Link href="/vacancies" className="btn btn-primary" id="hero-cta-vacancies">
                 Browse {stats.total_open_vacancies} Open Vacancies →
+              </Link>
+              <Link href="/watchlist" className="btn btn-secondary" id="hero-cta-watchlist">
+                ★ Watchlist &amp; Alerts
               </Link>
               <Link href="/submit" className="btn btn-secondary" id="hero-cta-submit">
                 + Register Lab Webpage
@@ -81,7 +98,7 @@ async function ScientistsDirectoryContent({
           <div className="stats-strip">
             <div className="stat-card">
               <div className="stat-value">{stats.total_scientists}</div>
-              <div className="stat-label">Physicists Indexed</div>
+              <div className="stat-label">Scientists Indexed</div>
             </div>
             <div className="stat-card">
               <div className="stat-value">{stats.total_countries}</div>
@@ -111,8 +128,10 @@ async function ScientistsDirectoryContent({
         <div className="container">
           <ScientistsExplorer
             initialData={initialData}
+            initialBookmarkedIds={bookmarkedIds}
             initialFilters={{
               q,
+              field,
               country,
               subfield,
               degree,
@@ -133,7 +152,7 @@ export default function HomePage({ searchParams }: PageProps) {
       fallback={
         <main className="main-content">
           <div className="container">
-            <div className="panel">Loading Global Physics Directory...</div>
+            <div className="panel">Loading Global Scientist Directory...</div>
           </div>
         </main>
       }

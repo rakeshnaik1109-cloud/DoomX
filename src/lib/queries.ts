@@ -140,6 +140,7 @@ export function getDirectoryStats(): DirectoryStats {
 
 export interface ScientistFilterParams {
   q?: string;
+  field?: string;
   country?: string;
   subfield?: string;
   degree?: string;
@@ -161,9 +162,14 @@ export function searchScientists(params: ScientistFilterParams = {}) {
   if (params.q && params.q.trim()) {
     const pattern = `%${params.q.trim()}%`;
     whereClauses.push(
-      `(s.name LIKE ? OR s.institution_name LIKE ? OR s.subfields LIKE ? OR s.research_summary LIKE ? OR s.country LIKE ?)`
+      `(s.name LIKE ? OR s.institution_name LIKE ? OR s.subfields LIKE ? OR s.research_summary LIKE ? OR s.country LIKE ? OR s.primary_field LIKE ?)`
     );
-    args.push(pattern, pattern, pattern, pattern, pattern);
+    args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+  }
+
+  if (params.field && params.field !== "ALL") {
+    whereClauses.push(`s.primary_field = ?`);
+    args.push(params.field);
   }
 
   if (params.country && params.country !== "ALL") {
@@ -216,22 +222,44 @@ export function searchScientists(params: ScientistFilterParams = {}) {
     )
     .all<RawScientistRow>(...args, limit, offset);
 
+  const fieldFacets = db
+    .prepare(
+      `
+      SELECT primary_field AS value, primary_field AS label, COUNT(*) AS count
+      FROM scientists
+      GROUP BY primary_field
+      ORDER BY count DESC, primary_field ASC
+    `
+    )
+    .all<FacetItem>()
+    .map((r) => ({ ...r }));
+
   const countryFacets = db
     .prepare(
       `
       SELECT country_code AS value, country AS label, COUNT(*) AS count
       FROM scientists
       WHERE country_code != 'UN'
+      ${params.field && params.field !== "ALL" ? "AND primary_field = ?" : ""}
       GROUP BY country_code, country
       ORDER BY count DESC, country ASC
     `
     )
-    .all<{ value: string; label: string; count: number }>()
+    .all<{ value: string; label: string; count: number }>(
+      ...(params.field && params.field !== "ALL" ? [params.field] : [])
+    )
     .map((r) => ({ ...r }));
 
   const allSubfieldsRows = db
-    .prepare(`SELECT subfields FROM scientists`)
-    .all<{ subfields: string }>();
+    .prepare(
+      `SELECT subfields FROM scientists ${
+        params.field && params.field !== "ALL" ? "WHERE primary_field = ?" : ""
+      }`
+    )
+    .all<{ subfields: string }>(
+      ...(params.field && params.field !== "ALL" ? [params.field] : [])
+    );
+
   const subfieldCounts = new Map<string, number>();
   for (const r of allSubfieldsRows) {
     try {
@@ -254,6 +282,7 @@ export function searchScientists(params: ScientistFilterParams = {}) {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
     facets: {
+      fields: fieldFacets,
       countries: countryFacets,
       subfields: subfieldFacets,
     },
@@ -356,6 +385,7 @@ export function getLastMonitorRun() {
 
 export interface VacancyFilterParams {
   q?: string;
+  field?: string;
   degree?: string;
   country?: string;
   subfield?: string;
@@ -384,9 +414,14 @@ export function searchVacancies(params: VacancyFilterParams = {}) {
   if (params.q && params.q.trim()) {
     const pattern = `%${params.q.trim()}%`;
     whereClauses.push(
-      `(v.title LIKE ? OR v.description LIKE ? OR v.institution_name LIKE ? OR v.scientist_name LIKE ? OR v.subfield LIKE ? OR v.country LIKE ?)`
+      `(v.title LIKE ? OR v.description LIKE ? OR v.institution_name LIKE ? OR v.scientist_name LIKE ? OR v.subfield LIKE ? OR v.country LIKE ? OR v.field LIKE ?)`
     );
-    args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
+  }
+
+  if (params.field && params.field !== "ALL") {
+    whereClauses.push(`v.field = ?`);
+    args.push(params.field);
   }
 
   if (params.degree && params.degree !== "ALL") {
@@ -422,6 +457,13 @@ export function searchVacancies(params: VacancyFilterParams = {}) {
     .all<Vacancy>(...args, limit, offset)
     .map((r) => ({ ...r }));
 
+  const fieldFacets = db
+    .prepare(
+      `SELECT field AS value, field AS label, COUNT(*) AS count FROM vacancies WHERE status = 'open' GROUP BY field ORDER BY count DESC`
+    )
+    .all<FacetItem>()
+    .map((r) => ({ ...r }));
+
   const degreeFacets = db
     .prepare(
       `SELECT degree_level AS value, degree_level AS label, COUNT(*) AS count FROM vacancies WHERE status = 'open' GROUP BY degree_level ORDER BY count DESC`
@@ -438,9 +480,11 @@ export function searchVacancies(params: VacancyFilterParams = {}) {
 
   const subfieldFacets = db
     .prepare(
-      `SELECT subfield AS value, subfield AS label, COUNT(*) AS count FROM vacancies WHERE status = 'open' GROUP BY subfield ORDER BY count DESC`
+      `SELECT subfield AS value, subfield AS label, COUNT(*) AS count FROM vacancies WHERE status = 'open' ${
+        params.field && params.field !== "ALL" ? "AND field = ?" : ""
+      } GROUP BY subfield ORDER BY count DESC`
     )
-    .all<FacetItem>()
+    .all<FacetItem>(...(params.field && params.field !== "ALL" ? [params.field] : []))
     .map((r) => ({ ...r }));
 
   return {
@@ -450,6 +494,7 @@ export function searchVacancies(params: VacancyFilterParams = {}) {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
     facets: {
+      fields: fieldFacets,
       degrees: degreeFacets,
       countries: countryFacets,
       subfields: subfieldFacets,
@@ -487,8 +532,16 @@ export interface CountrySummary {
   master_count: number;
 }
 
-export function getCountryBreakdown(): CountrySummary[] {
+export function getCountryBreakdown(field?: string): CountrySummary[] {
   const db = getDb();
+  const hasField = Boolean(field && field !== "ALL");
+  const vacFilter = hasField ? "AND v.field = ?" : "";
+  const sciFilter = hasField ? "AND s.primary_field = ?" : "";
+  const args: string[] = [];
+  if (hasField) {
+    args.push(field!, field!, field!, field!, field!);
+  }
+
   return db
     .prepare(
       `
@@ -496,23 +549,24 @@ export function getCountryBreakdown(): CountrySummary[] {
         s.country_code,
         s.country,
         COUNT(DISTINCT s.id) AS scientists_count,
-        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open') AS open_vacancies_count,
-        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'PhD') AS phd_count,
-        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'PostDoc') AS postdoc_count,
-        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'Master') AS master_count
+        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' ${vacFilter}) AS open_vacancies_count,
+        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'PhD' ${vacFilter}) AS phd_count,
+        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'PostDoc' ${vacFilter}) AS postdoc_count,
+        (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'Master' ${vacFilter}) AS master_count
       FROM scientists s
-      WHERE s.country_code != 'UN'
+      WHERE s.country_code != 'UN' ${sciFilter}
       GROUP BY s.country_code, s.country
       ORDER BY scientists_count DESC, open_vacancies_count DESC
     `
     )
-    .all<CountrySummary>()
+    .all<CountrySummary>(...args)
     .map((r) => ({ ...r }));
 }
 
 export interface CommunitySubmissionInput {
   scientistName: string;
   title?: string;
+  field?: string;
   institutionName: string;
   country: string;
   countryCode: string;
@@ -532,6 +586,7 @@ export interface CommunitySubmissionInput {
 export function createCommunitySubmission(input: CommunitySubmissionInput) {
   const db = getDb();
   const now = new Date().toISOString();
+  const primaryField = input.field?.trim() || "Physics";
   const slug = crypto
     .createHash("sha1")
     .update(`${input.scientistName}:${input.institutionName}:${input.homepageUrl}`)
@@ -572,9 +627,11 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
       orcid, email, homepage_url, lab_url, research_summary,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, 'Physics', ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'community', ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'community', ?, ?)
     ON CONFLICT(id) DO UPDATE SET
+      primary_field = excluded.primary_field,
       homepage_url = excluded.homepage_url,
+      lab_url = excluded.lab_url,
       subfields = excluded.subfields,
       research_summary = COALESCE(excluded.research_summary, scientists.research_summary),
       last_webpage_update_at = excluded.last_webpage_update_at,
@@ -584,6 +641,7 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
     scientistId,
     input.scientistName,
     input.title || "Principal Investigator",
+    primaryField,
     JSON.stringify([input.subfield]),
     instId,
     input.institutionName,
@@ -594,7 +652,8 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
     input.email || null,
     input.homepageUrl,
     input.homepageUrl,
-    input.researchSummary || `Physics lab at ${input.institutionName} (${input.subfield}).`,
+    input.researchSummary ||
+      `${primaryField} research group at ${input.institutionName} (${input.subfield}).`,
     now,
     now,
     crypto.createHash("sha1").update(input.homepageUrl).digest("hex").slice(0, 16),
@@ -626,7 +685,7 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
         title, degree_level, field, subfield, country, country_code, city,
         description, deadline, apply_url, source_url, contact_email,
         status, source, detected_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Physics', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'community', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'community', ?, ?)
     `
     ).run(
       vacancyId,
@@ -636,6 +695,7 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
       input.institutionName,
       input.vacancyTitle.trim(),
       input.vacancyDegree || "PhD",
+      primaryField,
       input.subfield,
       input.country,
       input.countryCode.toUpperCase(),
@@ -667,3 +727,231 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
 
   return { scientistId, vacancyId };
 }
+
+export interface ClaimProfileInput {
+  title?: string;
+  labUrl?: string;
+  email?: string;
+  orcid?: string;
+  researchSummary?: string;
+}
+
+export function claimScientistProfile(scientistId: string, input: ClaimProfileInput) {
+  const db = getDb();
+  const existing = db
+    .prepare(`SELECT id, homepage_url, lab_url FROM scientists WHERE id = ?`)
+    .get<{ id: string; homepage_url: string | null; lab_url: string | null }>(scientistId);
+  if (!existing) return null;
+
+  const now = new Date().toISOString();
+  const nextLabUrl = input.labUrl?.trim() || existing.lab_url || existing.homepage_url;
+
+  db.prepare(
+    `
+    UPDATE scientists SET
+      title = COALESCE(?, title),
+      lab_url = COALESCE(?, lab_url),
+      homepage_url = COALESCE(?, homepage_url),
+      email = COALESCE(?, email),
+      orcid = COALESCE(?, orcid),
+      research_summary = COALESCE(?, research_summary),
+      last_webpage_update_at = ?,
+      updated_at = ?
+    WHERE id = ?
+  `
+  ).run(
+    input.title?.trim() || null,
+    nextLabUrl || null,
+    nextLabUrl || null,
+    input.email?.trim() || null,
+    input.orcid?.trim() || null,
+    input.researchSummary?.trim() || null,
+    now,
+    now,
+    scientistId
+  );
+
+  db.prepare(
+    `
+    INSERT INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
+    VALUES (?, ?, ?, 'profile_verified', ?, ?)
+  `
+  ).run(
+    `upd_claim_${Date.now()}`,
+    scientistId,
+    nextLabUrl || "",
+    `Profile claimed and lab monitoring metadata verified by researcher.`,
+    now
+  );
+
+  return getScientistById(scientistId);
+}
+
+export interface SavedAlertRecord {
+  id: string;
+  label: string;
+  field: string;
+  subfield: string;
+  country_code: string;
+  degree_level: string;
+  created_at: string;
+  matching_count: number;
+  matches: Vacancy[];
+}
+
+export function getWatchlistData(sessionKey: string) {
+  const db = getDb();
+
+  const sciBookmarks = db
+    .prepare(
+      `
+      SELECT
+        s.*,
+        (SELECT COUNT(*) FROM vacancies v WHERE v.scientist_id = s.id AND v.status = 'open') AS open_vacancies_count,
+        (SELECT GROUP_CONCAT(v.degree_level) FROM vacancies v WHERE v.scientist_id = s.id AND v.status = 'open') AS open_degrees
+      FROM bookmarks b
+      JOIN scientists s ON s.id = b.item_id
+      WHERE b.session_key = ? AND b.item_type = 'scientist'
+      ORDER BY b.created_at DESC
+    `
+    )
+    .all<RawScientistRow>(sessionKey)
+    .map(parseScientistRow);
+
+  const vacBookmarks = db
+    .prepare(
+      `
+      SELECT v.*
+      FROM bookmarks b
+      JOIN vacancies v ON v.id = b.item_id
+      WHERE b.session_key = ? AND b.item_type = 'vacancy'
+      ORDER BY b.created_at DESC
+    `
+    )
+    .all<Vacancy>(sessionKey)
+    .map((r) => ({ ...r }));
+
+  const rawAlerts = db
+    .prepare(
+      `SELECT * FROM saved_alerts WHERE session_key = ? ORDER BY created_at DESC`
+    )
+    .all<{
+      id: string;
+      label: string;
+      field: string;
+      subfield: string;
+      country_code: string;
+      degree_level: string;
+      created_at: string;
+    }>(sessionKey)
+    .map((r) => ({ ...r }));
+
+  const alerts: SavedAlertRecord[] = rawAlerts.map((a) => {
+    const res = searchVacancies({
+      field: a.field,
+      subfield: a.subfield,
+      country: a.country_code,
+      degree: a.degree_level,
+      status: "open",
+      limit: 6,
+    });
+    return {
+      ...a,
+      matching_count: res.total,
+      matches: res.vacancies,
+    };
+  });
+
+  const bookmarkedIds = db
+    .prepare(`SELECT item_type, item_id FROM bookmarks WHERE session_key = ?`)
+    .all<{ item_type: string; item_id: string }>(sessionKey)
+    .map((r) => `${r.item_type}:${r.item_id}`);
+
+  return {
+    scientists: sciBookmarks,
+    vacancies: vacBookmarks,
+    alerts,
+    bookmarkedIds,
+  };
+}
+
+export function toggleBookmark(
+  sessionKey: string,
+  itemType: "scientist" | "vacancy",
+  itemId: string
+): { saved: boolean } {
+  const db = getDb();
+  const existing = db
+    .prepare(
+      `SELECT id FROM bookmarks WHERE session_key = ? AND item_type = ? AND item_id = ?`
+    )
+    .get<{ id: string }>(sessionKey, itemType, itemId);
+
+  if (existing) {
+    db.prepare(`DELETE FROM bookmarks WHERE id = ?`).run(existing.id);
+    return { saved: false };
+  }
+
+  db.prepare(
+    `INSERT INTO bookmarks (id, session_key, item_type, item_id, created_at) VALUES (?, ?, ?, ?, ?)`
+  ).run(
+    `bm_${crypto.randomBytes(6).toString("hex")}`,
+    sessionKey,
+    itemType,
+    itemId,
+    new Date().toISOString()
+  );
+  return { saved: true };
+}
+
+export function createSavedAlert(
+  sessionKey: string,
+  input: {
+    label?: string;
+    field?: string;
+    subfield?: string;
+    countryCode?: string;
+    degreeLevel?: string;
+  }
+) {
+  const db = getDb();
+  const field = input.field?.trim() || "ALL";
+  const subfield = input.subfield?.trim() || "ALL";
+  const countryCode = input.countryCode?.trim().toUpperCase() || "ALL";
+  const degreeLevel = input.degreeLevel?.trim() || "ALL";
+  const autoLabel =
+    input.label?.trim() ||
+    [
+      degreeLevel === "ALL" ? "All Positions" : degreeLevel,
+      subfield !== "ALL" ? subfield : field === "ALL" ? "All Fields" : field,
+      countryCode === "ALL" ? "Global" : countryCode,
+    ].join(" · ");
+
+  const id = `alert_${crypto.randomBytes(6).toString("hex")}`;
+  db.prepare(
+    `
+    INSERT INTO saved_alerts (
+      id, session_key, label, field, subfield, country_code, degree_level, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `
+  ).run(
+    id,
+    sessionKey,
+    autoLabel,
+    field,
+    subfield,
+    countryCode,
+    degreeLevel,
+    new Date().toISOString()
+  );
+  return id;
+}
+
+export function deleteSavedAlert(sessionKey: string, alertId: string) {
+  const db = getDb();
+  db.prepare(`DELETE FROM saved_alerts WHERE id = ? AND session_key = ?`).run(
+    alertId,
+    sessionKey
+  );
+}
+

@@ -127,14 +127,37 @@ export function getDb(): DatabaseSync {
       finished_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      id TEXT PRIMARY KEY,
+      session_key TEXT NOT NULL,
+      item_type TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(session_key, item_type, item_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_alerts (
+      id TEXT PRIMARY KEY,
+      session_key TEXT NOT NULL,
+      label TEXT NOT NULL,
+      field TEXT NOT NULL DEFAULT 'ALL',
+      subfield TEXT NOT NULL DEFAULT 'ALL',
+      country_code TEXT NOT NULL DEFAULT 'ALL',
+      degree_level TEXT NOT NULL DEFAULT 'ALL',
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_scientists_country ON scientists(country_code);
     CREATE INDEX IF NOT EXISTS idx_scientists_field ON scientists(primary_field);
     CREATE INDEX IF NOT EXISTS idx_scientists_institution ON scientists(institution_id);
     CREATE INDEX IF NOT EXISTS idx_vacancies_degree ON vacancies(degree_level);
+    CREATE INDEX IF NOT EXISTS idx_vacancies_field ON vacancies(field);
     CREATE INDEX IF NOT EXISTS idx_vacancies_country ON vacancies(country_code);
     CREATE INDEX IF NOT EXISTS idx_vacancies_scientist ON vacancies(scientist_id);
     CREATE INDEX IF NOT EXISTS idx_vacancies_status ON vacancies(status);
     CREATE INDEX IF NOT EXISTS idx_updates_scientist ON webpage_updates(scientist_id);
+    CREATE INDEX IF NOT EXISTS idx_bookmarks_session ON bookmarks(session_key);
+    CREATE INDEX IF NOT EXISTS idx_alerts_session ON saved_alerts(session_key);
   `);
 
   dbInstance = db;
