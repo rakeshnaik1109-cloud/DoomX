@@ -1,0 +1,292 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { CrawlTriggerButton } from "@/components/CrawlTriggerButton";
+import { ensureSeeded } from "@/lib/ingest/physics";
+import { countryCodeToFlag } from "@/lib/physics-taxonomy";
+import { getScientistById } from "@/lib/queries";
+
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
+
+async function ScientistProfileContent({ params }: PageProps) {
+  await connection();
+  await ensureSeeded();
+  const { id } = await params;
+  const decodedId = decodeURIComponent(id);
+  const data = getScientistById(decodedId);
+
+  if (!data) {
+    notFound();
+  }
+
+  const { scientist, vacancies, updates, snapshot } = data;
+
+  return (
+    <>
+      <section className="page-hero">
+        <div className="container">
+          <div style={{ marginBottom: "14px" }}>
+            <Link href="/" className="inline-link">
+              ← Back to Global Physics Directory
+            </Link>
+          </div>
+
+          <div className="hero-top">
+            <div>
+              <div className="hero-kicker">
+                {scientist.primary_field} ·{" "}
+                {countryCodeToFlag(scientist.country_code)} {scientist.country}
+                {scientist.city ? ` · ${scientist.city}` : ""}
+              </div>
+              <h1 className="page-title">{scientist.name}</h1>
+              <p className="page-subtitle">
+                {scientist.title} at{" "}
+                <strong>{scientist.institution_name || "Physics Research Center"}</strong>
+              </p>
+
+              <div className="tags-row" style={{ marginTop: "14px" }}>
+                {scientist.subfields.map((sf) => (
+                  <Link
+                    key={sf}
+                    href={`/?subfield=${encodeURIComponent(sf)}`}
+                    className="tag"
+                  >
+                    {sf}
+                  </Link>
+                ))}
+                {scientist.arxiv_categories.map((cat) => (
+                  <span key={cat} className="mono-meta tag">
+                    arXiv:{cat}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="card-links">
+              {scientist.homepage_url && (
+                <a
+                  href={scientist.homepage_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  Official Webpage ↗
+                </a>
+              )}
+              {scientist.orcid && (
+                <a
+                  href={`https://orcid.org/${scientist.orcid}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  ORCID ↗
+                </a>
+              )}
+              {scientist.inspire_id && (
+                <a
+                  href={`https://inspirehep.net/authors/${scientist.inspire_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  INSPIRE-HEP ↗
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="main-content">
+        <div className="container detail-grid">
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            <section className="panel">
+              <h2 className="panel-title">Research Overview</h2>
+              <p style={{ color: "var(--text-secondary)" }}>
+                {scientist.research_summary ||
+                  `Active research scientist in ${scientist.subfields.join(", ")} at ${scientist.institution_name}.`}
+              </p>
+            </section>
+
+            <section className="panel">
+              <h2 className="panel-title">
+                Open &amp; Tracked Vacancies ({vacancies.length})
+              </h2>
+              {vacancies.length === 0 ? (
+                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
+                  No active PhD, PostDoc, or Master listings detected for this profile
+                  yet. Webpage monitoring remains active for future openings.
+                </p>
+              ) : (
+                <div className="cards-stack">
+                  {vacancies.map((vac) => (
+                    <article key={vac.id} className="timeline-item">
+                      <div className="timeline-head">
+                        <div className="tags-row">
+                          <span
+                            className={`degree-badge degree-${vac.degree_level.split(" ")[0]}`}
+                          >
+                            {vac.degree_level}
+                          </span>
+                          <span className="tag">{vac.subfield}</span>
+                        </div>
+                        {vac.deadline && (
+                          <span className="mono-meta">Deadline: {vac.deadline}</span>
+                        )}
+                      </div>
+                      <h3
+                        style={{
+                          fontFamily: "var(--font-serif), serif",
+                          fontSize: "1.12rem",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        {vac.title}
+                      </h3>
+                      <p
+                        style={{
+                          fontSize: "0.87rem",
+                          color: "var(--text-secondary)",
+                          marginBottom: "10px",
+                        }}
+                      >
+                        {vac.description}
+                      </p>
+                      <div className="card-links">
+                        {vac.apply_url && (
+                          <a
+                            href={vac.apply_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-primary btn-sm"
+                          >
+                            View Announcement / Apply ↗
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          <aside style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            <section className="panel">
+              <h2 className="panel-title">Profile &amp; Monitor Metadata</h2>
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "0.88rem" }}>
+                <div>
+                  <div className="filter-label">Webpage Monitor Status</div>
+                  <div className="monitor-status" style={{ marginTop: "4px" }}>
+                    <span className="status-dot" />
+                    <span>{scientist.webpage_status.toUpperCase()}</span>
+                    {snapshot?.last_status_code ? (
+                      <span>· HTTP {snapshot.last_status_code}</span>
+                    ) : null}
+                  </div>
+                </div>
+                {scientist.email && (
+                  <div>
+                    <div className="filter-label">Academic Contact</div>
+                    <a href={`mailto:${scientist.email}`} className="inline-link">
+                      {scientist.email}
+                    </a>
+                  </div>
+                )}
+                {scientist.orcid && (
+                  <div>
+                    <div className="filter-label">ORCID iD</div>
+                    <span className="mono-meta">{scientist.orcid}</span>
+                  </div>
+                )}
+                <div>
+                  <div className="filter-label">Source Registry</div>
+                  <span className="mono-meta">{scientist.source}</span>
+                </div>
+                {scientist.last_crawled_at && (
+                  <div>
+                    <div className="filter-label">Last Checked</div>
+                    <span className="mono-meta">
+                      {scientist.last_crawled_at.slice(0, 10)}
+                    </span>
+                  </div>
+                )}
+                {snapshot?.discovered_links && snapshot.discovered_links.length > 0 && (
+                  <div>
+                    <div className="filter-label">Discovered Lab Subpages</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "4px" }}>
+                      {snapshot.discovered_links.map((link) => (
+                        <a
+                          key={link}
+                          href={link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-link"
+                          style={{ fontSize: "0.78rem", wordBreak: "break-all" }}
+                        >
+                          {link} ↗
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div style={{ marginTop: "6px" }}>
+                  <CrawlTriggerButton
+                    scientistId={scientist.id}
+                    variant="secondary"
+                    label="↻ Check Webpage Now"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="panel">
+              <h2 className="panel-title">Webpage Update Log</h2>
+              {updates.length === 0 ? (
+                <p style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>
+                  Initial verification logged.
+                </p>
+              ) : (
+                <div className="timeline">
+                  {updates.map((u) => (
+                    <div key={u.id} className="timeline-item">
+                      <div className="timeline-head">
+                        <span className="update-type">
+                          {u.update_type.replace("_", " ")}
+                        </span>
+                        <span className="mono-meta">{u.detected_at.slice(0, 10)}</span>
+                      </div>
+                      <p style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        {u.summary}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </aside>
+        </div>
+      </main>
+    </>
+  );
+}
+
+export default function ScientistDetailPage(props: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="main-content">
+          <div className="container">
+            <div className="panel">Loading scientist profile...</div>
+          </div>
+        </main>
+      }
+    >
+      <ScientistProfileContent params={props.params} />
+    </Suspense>
+  );
+}
