@@ -158,6 +158,36 @@ const GLOBAL_INSTITUTES: Record<string, GlobalInstituteSpec> = {
     lng: -122.3035,
     website: "https://phys.washington.edu",
   },
+  heidelberg: {
+    id: "de:heidelberg",
+    name: "Heidelberg University",
+    city: "Heidelberg",
+    country: "Germany",
+    country_code: "DE",
+    lat: 49.4094,
+    lng: 8.6942,
+    website: "https://www.physik.uni-heidelberg.de",
+  },
+  kaist: {
+    id: "kr:kaist",
+    name: "KAIST",
+    city: "Daejeon",
+    country: "South Korea",
+    country_code: "KR",
+    lat: 36.3741,
+    lng: 127.3655,
+    website: "https://physics.kaist.ac.kr",
+  },
+  riken: {
+    id: "jp:riken",
+    name: "RIKEN",
+    city: "Wako",
+    country: "Japan",
+    country_code: "JP",
+    lat: 35.78,
+    lng: 139.613,
+    website: "https://www.riken.jp",
+  },
 };
 
 function mapPhysSubfield(text: string): string {
@@ -627,6 +657,156 @@ async function enrichMissingEmails(
   return records;
 }
 
+async function scrapeHeidelbergPhysics(): Promise<GlobalFacultyRecord[]> {
+  const html = await fetchText(
+    "https://www.physik.uni-heidelberg.de/personen",
+    20000,
+    1
+  );
+  if (!html) return [];
+  const results: GlobalFacultyRecord[] = [];
+  const seen = new Set<string>();
+  const rows = html.split("<tr>").slice(1);
+  for (const row of rows) {
+    if (!/Prof\./i.test(row)) continue;
+    const linkMatch = row.match(
+      /<a[^>]+href=['"](\/personen\/\d+[^'"]*)['"][^>]*>([\s\S]*?)<\/a>/i
+    );
+    const mailMatch = row.match(/mailto:([^'"]+)/i);
+    if (!linkMatch) continue;
+    const rawText = stripHtml(linkMatch[2]);
+    // Format: "Last, First, Prof. Dr. rer. nat."
+    const parts = rawText.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    const name = toTitleCase(`${parts[1]} ${parts[0]}`.replace(/Prof\.|Dr\.|rer\.|nat\.|h\.c\./gi, "").trim());
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const facUrl = `https://www.physik.uni-heidelberg.de${linkMatch[1].trim()}`;
+    const email = normalizeEmail(mailMatch?.[1]);
+    let subfield = "Condensed Matter & Materials";
+    if (email && /@ita|@zah|@ari/i.test(email)) subfield = "Astrophysics & Cosmology";
+    else if (email && /@thphys|@physi/i.test(email)) subfield = "High Energy & Particle Physics";
+    else if (email && /@iup/i.test(email)) subfield = "Plasma & Accelerator Physics";
+    results.push({
+      name,
+      title: "Professor",
+      email,
+      facultyUrl: facUrl,
+      labUrl: facUrl,
+      researchTopics: parts.slice(2).join(", ") || null,
+      field: "Physics",
+      subfield,
+    });
+  }
+  return results;
+}
+
+async function scrapeKAISTPhysics(): Promise<GlobalFacultyRecord[]> {
+  const html = await fetchText(
+    "https://physics.kaist.ac.kr/index.php?mid=p_people1&category=193",
+    18000,
+    1
+  );
+  if (!html) return [];
+  const results: GlobalFacultyRecord[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<ul class="text_area tpad_20">').slice(1);
+  for (const card of cards) {
+    const infoMatch = card.match(/<a[^>]+href=["'](\/\d+)["'][^>]*>Further Info/i);
+    const lis = [...card.matchAll(/<li>([\s\S]*?)<\/li>/gi)].map((x) => x[1]);
+    const nameLi = lis.find((l) => /nomal_/i.test(l)) || "";
+    const rankMatch = nameLi.match(/<span[^>]*>([\s\S]*?)<\/span>/i);
+    const rawName = stripHtml(nameLi.replace(/<span[\s\S]*?<\/span>/i, ""))
+      .replace(/\([^)]*\)/g, "")
+      .trim();
+    let name = rawName;
+    if (name.includes(",")) {
+      const [last, first] = name.split(",").map((s) => s.trim());
+      name = `${first} ${last}`;
+    }
+    name = toTitleCase(name);
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const mailMatch = card.match(/([a-zA-Z0-9._%+-]+\s*(?:\(at\)|\[at\]|@)\s*kaist\.ac\.kr)/i);
+    const webMatch = card.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*class=["']homepage["']/i);
+    const textLis = card.match(/<ul class="text_box3">([\s\S]*?)<\/ul>/i)?.[1] || "";
+    const boxItems = [...textLis.matchAll(/<li>([\s\S]*?)<\/li>/gi)].map((x) => stripHtml(x[1]));
+    const topics = boxItems.length >= 4 ? boxItems[boxItems.length - 1] : "";
+    const profileUrl = infoMatch
+      ? `https://physics.kaist.ac.kr${infoMatch[1]}`
+      : "https://physics.kaist.ac.kr/index.php?mid=p_people1&category=193";
+    const labUrl = webMatch?.[1]?.trim() && isDirectFacultyOrLabUrl(webMatch[1].trim())
+      ? webMatch[1].trim()
+      : profileUrl;
+    results.push({
+      name,
+      title: normalizeTitle(rankMatch?.[1] || "Professor"),
+      email: normalizeEmail(mailMatch?.[1] || ""),
+      facultyUrl: profileUrl,
+      labUrl,
+      researchTopics: topics || null,
+      field: "Physics",
+      subfield: mapPhysSubfield(topics),
+    });
+  }
+  return results;
+}
+
+async function scrapeRIKEN(): Promise<GlobalFacultyRecord[]> {
+  const html = await fetchText("https://www.riken.jp/en/research/pilist/", 20000, 1);
+  if (!html) return [];
+  const results: GlobalFacultyRecord[] = [];
+  const seen = new Set<string>();
+  const rows = html.split(/<tr[^>]*>/i).slice(1);
+  for (const row of rows) {
+    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((x) => x[1]);
+    if (tds.length < 3) continue;
+    let rawName = stripHtml(tds[0]);
+    if (rawName.includes(",")) {
+      const [last, first] = rawName.split(",").map((s) => s.trim());
+      rawName = `${first} ${last}`;
+    }
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    const center = stripHtml(tds[1]);
+    const labName = stripHtml(tds[2]);
+    const labMatch = tds[2].match(/href=["']([^"']+)["']/i);
+    if (!labMatch) continue;
+    const labUrl = new URL(labMatch[1].trim(), "https://www.riken.jp").href;
+    // Focus on STEM research centers to keep directory sharp
+    let field = "Physics";
+    let subfield = mapPhysSubfield(`${center} ${labName}`);
+    if (/Quantum Computing|RQC/i.test(center)) {
+      field = "Physics";
+      subfield = "Quantum Information & Computing";
+    } else if (/Advanced Intelligence|AIP|Computational Science|R-CCS/i.test(center)) {
+      field = "Computer Science";
+      subfield = mapCsSubfield(`${center} ${labName}`);
+    } else if (/Brain Science|CBS|Biosystems|BDR|Integrative Medical|IMS/i.test(center)) {
+      field = "Biology & Life Sciences";
+      subfield = "Molecular & Cell Biology";
+    } else if (/Sustainable Resource|CSRS|Cataly/i.test(center)) {
+      field = "Chemistry";
+      subfield = "Catalysis & Materials Chemistry";
+    } else if (!/Emergent Matter|CEMS|Nishina|RNC|Theoretical|iTHEMS|RAP|Photonics|CPR|Pioneering|Qubit/i.test(center)) {
+      continue;
+    }
+    seen.add(name);
+    results.push({
+      name,
+      title: "Principal Investigator / Lab Head",
+      email: null,
+      facultyUrl: labUrl,
+      labUrl,
+      researchTopics: `${labName} (${center})`.slice(0, 260),
+      field,
+      subfield,
+    });
+    if (results.length >= 160) break;
+  }
+  return results;
+}
+
 const GLOBAL_SNAPSHOT_FILE = path.join(
   process.cwd(),
   "data",
@@ -659,8 +839,14 @@ export async function syncGlobalUniversityFaculty(): Promise<{
     [GLOBAL_INSTITUTES.toronto, scrapeTorontoPhysics],
     [GLOBAL_INSTITUTES.ntu, scrapeNTUPhysics],
     [GLOBAL_INSTITUTES.anu, scrapeANUPhysics],
-    [GLOBAL_INSTITUTES.uchicago, scrapeUChicagoPhysics],
+    [
+      GLOBAL_INSTITUTES.uchicago,
+      async () => enrichMissingEmails(await scrapeUChicagoPhysics(), 70),
+    ],
     [GLOBAL_INSTITUTES.uw, scrapeUWPhysics],
+    [GLOBAL_INSTITUTES.heidelberg, scrapeHeidelbergPhysics],
+    [GLOBAL_INSTITUTES.kaist, scrapeKAISTPhysics],
+    [GLOBAL_INSTITUTES.riken, scrapeRIKEN],
   ];
 
   const results = await mapConcurrent(jobs, 5, async ([inst, fn]) => ({

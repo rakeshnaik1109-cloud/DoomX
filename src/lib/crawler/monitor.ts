@@ -421,16 +421,22 @@ export async function crawlScientistWebpages(options: {
         fallbackSubfield
       );
 
+      const seenRunKeys = new Set<string>();
       for (const vac of extracted) {
+        const dedupeKey = `${sci.id}:${vac.degree_level}:${vac.source_url}`;
+        if (seenRunKeys.has(dedupeKey)) continue;
+        seenRunKeys.add(dedupeKey);
         const vacHash = crypto
           .createHash("sha1")
-          .update(`${sci.id}:${vac.degree_level}:${vac.title.slice(0, 60)}`)
+          .update(dedupeKey)
           .digest("hex")
           .slice(0, 12);
         const vacId = `crawl-vac:${vacHash}`;
         const existingVac = db
-          .prepare(`SELECT id FROM vacancies WHERE id = ?`)
-          .get(vacId);
+          .prepare(
+            `SELECT id FROM vacancies WHERE id = ? OR (scientist_id = ? AND degree_level = ? AND source_url = ?)`
+          )
+          .get(vacId, sci.id, vac.degree_level, vac.source_url);
 
         if (!existingVac) {
           insertVacancy.run(
