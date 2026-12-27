@@ -355,10 +355,15 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
         const code = addr?.country_code?.toUpperCase();
         const country = addr?.country;
         if (code && country) {
-          const instName =
-            instData?.metadata?.ICN?.[0] ||
-            instData?.metadata?.legacy_ICN ||
-            currentPos.institution;
+          const validIcn = instData?.metadata?.ICN?.find(
+            (n) => n && !/^obsolete$/i.test(n.trim())
+          );
+          const validLegacy =
+            instData?.metadata?.legacy_ICN &&
+            !/^obsolete$/i.test(instData.metadata.legacy_ICN.trim())
+              ? instData.metadata.legacy_ICN
+              : null;
+          const instName = validIcn || currentPos.institution || validLegacy || "Physics Institute";
           const instId = `inspire:${inspireInstId}`;
           const centroid = COUNTRY_CENTROIDS[code];
           upsertInstitution.run(
