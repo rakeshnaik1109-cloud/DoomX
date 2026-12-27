@@ -138,6 +138,26 @@ const GLOBAL_INSTITUTES: Record<string, GlobalInstituteSpec> = {
     lng: 149.1185,
     website: "https://physics.anu.edu.au",
   },
+  uchicago: {
+    id: "us:uchicago",
+    name: "University of Chicago",
+    city: "Chicago",
+    country: "United States",
+    country_code: "US",
+    lat: 41.7886,
+    lng: -87.5987,
+    website: "https://physics.uchicago.edu",
+  },
+  uw: {
+    id: "us:uw",
+    name: "University of Washington",
+    city: "Seattle",
+    country: "United States",
+    country_code: "US",
+    lat: 47.6553,
+    lng: -122.3035,
+    website: "https://phys.washington.edu",
+  },
 };
 
 function mapPhysSubfield(text: string): string {
@@ -523,6 +543,90 @@ async function scrapeANUPhysics(): Promise<GlobalFacultyRecord[]> {
   return results;
 }
 
+async function scrapeUChicagoPhysics(): Promise<GlobalFacultyRecord[]> {
+  const html = await fetchText("https://physics.uchicago.edu/people/", 18000, 1);
+  if (!html) return [];
+  const results: GlobalFacultyRecord[] = [];
+  const seen = new Set<string>();
+  const blocks = html.split(/<li class="mix faculty\b/i).slice(1);
+  for (const blk of blocks) {
+    const clsEnd = blk.indexOf('">');
+    const classes = clsEnd > 0 ? blk.slice(0, clsEnd).replace(/-/g, " ") : "";
+    const linkMatch = blk.match(/<a[^>]+href=["'](https?:\/\/physics\.uchicago\.edu\/people\/profile\/[^"']+)["']/i);
+    const nameMatch = blk.match(/<h5>([\s\S]*?)<\/h5>/i);
+    const roleMatch = blk.match(/<b>([\s\S]*?)<\/b>/i);
+    if (!linkMatch || !nameMatch) continue;
+    const name = toTitleCase(stripHtml(nameMatch[1]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const role = stripHtml(roleMatch?.[1] || "Professor");
+    results.push({
+      name,
+      title: normalizeTitle(role),
+      email: null,
+      facultyUrl: linkMatch[1].trim(),
+      labUrl: linkMatch[1].trim(),
+      researchTopics: classes ? classes.slice(0, 200) : null,
+      field: "Physics",
+      subfield: mapPhysSubfield(classes),
+    });
+  }
+  return results;
+}
+
+async function scrapeUWPhysics(): Promise<GlobalFacultyRecord[]> {
+  const html = await fetchText("https://phys.washington.edu/people/faculty", 18000, 1);
+  if (!html) return [];
+  const results: GlobalFacultyRecord[] = [];
+  const seen = new Set<string>();
+  const blocks = html.split('<div class="details">').slice(1);
+  for (const blk of blocks) {
+    const linkMatch = blk.match(/views-field-title[\s\S]*?<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const titleMatch = blk.match(/views-field-field-job-title[\s\S]*?<div[^>]*>([\s\S]*?)<\/div>/i);
+    const mailMatch = blk.match(/mailto:([^"']+)/i);
+    const fields = [...blk.matchAll(/<a[^>]+href=["']\/fields\/[^"']+["'][^>]*>([^<]+)<\/a>/gi)]
+      .map((x) => stripHtml(x[1]))
+      .filter(Boolean);
+    if (!linkMatch) continue;
+    const name = toTitleCase(stripHtml(linkMatch[2]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const facUrl = new URL(linkMatch[1].trim(), "https://phys.washington.edu").href;
+    const topics = fields.join("; ");
+    results.push({
+      name,
+      title: normalizeTitle(titleMatch?.[1] || "Professor"),
+      email: normalizeEmail(mailMatch?.[1]),
+      facultyUrl: facUrl,
+      labUrl: facUrl,
+      researchTopics: topics || null,
+      field: "Physics",
+      subfield: mapPhysSubfield(topics),
+    });
+  }
+  return results;
+}
+
+async function enrichMissingEmails(
+  records: GlobalFacultyRecord[],
+  maxFetch = 30
+): Promise<GlobalFacultyRecord[]> {
+  const candidates = records.filter((r) => !r.email && /^https?:\/\//i.test(r.facultyUrl)).slice(0, maxFetch);
+  await mapConcurrent(candidates, 6, async (rec) => {
+    const html = await fetchText(rec.facultyUrl, 7000, 0);
+    if (!html) return;
+    const mailMatch = html.match(/mailto:([^"'?\s>]+)/i);
+    if (mailMatch?.[1]) {
+      const decoded = stripHtml(mailMatch[1]);
+      const normalized = normalizeEmail(decoded);
+      if (normalized && !/^(webmaster|info|admin|help|contact|office)@/i.test(normalized)) {
+        rec.email = normalized;
+      }
+    }
+  });
+  return records;
+}
+
 const GLOBAL_SNAPSHOT_FILE = path.join(
   process.cwd(),
   "data",
@@ -540,15 +644,23 @@ export async function syncGlobalUniversityFaculty(): Promise<{
 }> {
   const jobs: Array<[GlobalInstituteSpec, () => Promise<GlobalFacultyRecord[]>]> = [
     [GLOBAL_INSTITUTES.stanford, scrapeStanfordPhysics],
-    [GLOBAL_INSTITUTES.harvard, scrapeHarvardPhysics],
+    [
+      GLOBAL_INSTITUTES.harvard,
+      async () => enrichMissingEmails(await scrapeHarvardPhysics(), 46),
+    ],
     [GLOBAL_INSTITUTES.caltech, scrapeCaltechPMA],
     [GLOBAL_INSTITUTES.yale, scrapeYalePhysics],
     [GLOBAL_INSTITUTES.cornell, scrapeCornellPhysics],
     [GLOBAL_INSTITUTES.berkeley, scrapeBerkeleyCS],
-    [GLOBAL_INSTITUTES.cambridge, scrapeCambridgePhysics],
+    [
+      GLOBAL_INSTITUTES.cambridge,
+      async () => enrichMissingEmails(await scrapeCambridgePhysics(), 20),
+    ],
     [GLOBAL_INSTITUTES.toronto, scrapeTorontoPhysics],
     [GLOBAL_INSTITUTES.ntu, scrapeNTUPhysics],
     [GLOBAL_INSTITUTES.anu, scrapeANUPhysics],
+    [GLOBAL_INSTITUTES.uchicago, scrapeUChicagoPhysics],
+    [GLOBAL_INSTITUTES.uw, scrapeUWPhysics],
   ];
 
   const results = await mapConcurrent(jobs, 5, async ([inst, fn]) => ({

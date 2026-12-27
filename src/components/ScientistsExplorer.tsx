@@ -340,6 +340,53 @@ export function ScientistsExplorer({
           </div>
 
           <div className="toolbar-controls">
+            <button
+              type="button"
+              id="btn-export-scientists-csv"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const header = [
+                  "Name",
+                  "Title",
+                  "Field",
+                  "Subfields",
+                  "Institution",
+                  "City",
+                  "Country",
+                  "Email",
+                  "Lab/Faculty URL",
+                  "Open Vacancies",
+                ];
+                const escCell = (v: unknown) =>
+                  `"${String(v ?? "").replace(/"/g, '""')}"`;
+                const rows = data.scientists.map((s) =>
+                  [
+                    s.name,
+                    s.title,
+                    s.primary_field,
+                    s.subfields.join("; "),
+                    s.institution_name || "",
+                    s.city || "",
+                    s.country,
+                    s.email || "",
+                    s.lab_url || s.homepage_url || "",
+                    s.open_vacancies_count || 0,
+                  ]
+                    .map(escCell)
+                    .join(",")
+                );
+                const blob = new Blob([[header.join(","), ...rows].join("\n")], {
+                  type: "text/csv;charset=utf-8",
+                });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = "doomx-scientists-export.csv";
+                a.click();
+                URL.revokeObjectURL(a.href);
+              }}
+            >
+              ⬇ Export CSV
+            </button>
             <label htmlFor="scientist-sort-select" className="filter-label">
               Sort
             </label>

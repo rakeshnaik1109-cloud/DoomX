@@ -216,6 +216,22 @@ export const INSTITUTES: Record<string, InstituteSpec> = {
     lng: 85.8304,
     website: "https://www.iopb.res.in",
   },
+  iitmandi: {
+    id: "in:iit-mandi",
+    name: "IIT Mandi",
+    city: "Mandi",
+    lat: 31.7754,
+    lng: 76.9861,
+    website: "https://sps.iitmandi.ac.in",
+  },
+  iiserbpr: {
+    id: "in:iiser-berhampur",
+    name: "IISER Berhampur",
+    city: "Berhampur",
+    lat: 19.2994,
+    lng: 84.892,
+    website: "https://www.iiserbpr.ac.in",
+  },
 };
 
 function mapPhysicsTopicToSubfield(text: string): string {
@@ -1441,6 +1457,76 @@ export function mergeAndSaveIndiaSnapshot(
   return merged;
 }
 
+async function scrapeIITMandi(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://sps.iitmandi.ac.in/faculty.php", 16000, 1);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<div class="card-block px-2">').slice(1);
+  for (const card of cards) {
+    const nameMatch = card.match(/<h4[^>]*>([\s\S]*?)<\/h4>/i);
+    const rankMatch = card.match(/fa-user[^>]*><\/span>\s*([^<]+)/i);
+    const mailMatch = card.match(/mailto:\s*([^"'\s>]+)/i);
+    const areaMatch = card.match(/Research Areas\s*:\s*<\/b>([\s\S]*?)<\/p>/i);
+    const personalMatch = card.match(
+      /<a[^>]+href=["']?(https?:\/\/[^"'\s>]+)["']?[^>]*>[^<]*Personal/i
+    );
+    const profileMatch = card.match(/href=["'](faculty_personal\.php\?id=[^"']+)["']/i);
+    if (!nameMatch) continue;
+    const name = toTitleCase(stripHtml(nameMatch[1]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const facUrl = profileMatch
+      ? `https://sps.iitmandi.ac.in/${profileMatch[1].trim()}`
+      : "https://sps.iitmandi.ac.in/faculty.php";
+    const labUrl = personalMatch?.[1]?.trim() || facUrl;
+    const topics = stripHtml(areaMatch?.[1] || "").slice(0, 300);
+    results.push({
+      name,
+      title: normalizeTitle(rankMatch?.[1] || "Professor"),
+      email: normalizeEmail(mailMatch?.[1]),
+      facultyUrl: facUrl,
+      labUrl,
+      researchTopics: topics || null,
+      subfield: mapPhysicsTopicToSubfield(topics),
+    });
+  }
+  return results;
+}
+
+async function scrapeIISERBPR(): Promise<ParsedFaculty[]> {
+  const html = await fetchText(
+    "https://www.iiserbpr.ac.in/people/faculty/physics",
+    16000,
+    1
+  );
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<div class="card boxsections">').slice(1);
+  for (const card of cards) {
+    const nameMatch = card.match(/<div class="offcheading">([\s\S]*?)<\/div>/i);
+    const linkMatch = card.match(/<a[^>]+href=["'](https?:\/\/www\.iiserbpr\.ac\.in\/people\/profile\/[^"']+)["']/i);
+    const mailMatch = card.match(/([a-zA-Z0-9._%+-]+\s*(?:\[at\]|@)\s*iiserbpr\.ac\.in)/i);
+    if (!nameMatch || !linkMatch) continue;
+    const rawName = stripHtml(nameMatch[1]).replace(/^(?:Dr\.?|Prof\.?)\s*/i, "");
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const profileUrl = linkMatch[1].trim();
+    results.push({
+      name,
+      title: "Professor",
+      email: normalizeEmail(mailMatch?.[1] || ""),
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: null,
+      subfield: "Condensed Matter & Materials",
+    });
+  }
+  return results;
+}
+
 export async function syncIndianPhysicsFaculty(): Promise<{
   professorsAdded: number;
   institutesScraped: number;
@@ -1454,6 +1540,7 @@ export async function syncIndianPhysicsFaculty(): Promise<{
     [INSTITUTES.iitg, scrapeIITG],
     [INSTITUTES.iitr, () => scrapeIITRDept("Physics Department", "Physics")],
     [INSTITUTES.iitbhu, () => scrapeIITBHUDept("phy", "Physics")],
+    [INSTITUTES.iitmandi, scrapeIITMandi],
     [INSTITUTES.iiserp, scrapeIISERPune],
     [INSTITUTES.iiserk, scrapeIISERKolkata],
     [
@@ -1462,6 +1549,7 @@ export async function syncIndianPhysicsFaculty(): Promise<{
         (await scrapeIISERMohaliAll()).filter((p) => p.deptCode === "DPS"),
     ],
     [INSTITUTES.iisertvm, () => scrapeIISERTVMDept("physics", "Physics")],
+    [INSTITUTES.iiserbpr, scrapeIISERBPR],
     [INSTITUTES.niser, scrapeNISER],
     [INSTITUTES.nitt, scrapeNITT],
     [INSTITUTES.nitr, scrapeNITR],

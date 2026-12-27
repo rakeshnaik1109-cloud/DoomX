@@ -17,12 +17,19 @@ async function main() {
   console.log("2) Scanning Indian professor lab webpages for PhD/PostDoc/JRF/Intern openings...");
   const indiaLabCrawl = await crawlLabVacanciesBatch({
     countryCode: "IN",
-    limit: 90,
+    limit: 120,
     concurrency: 10,
   });
   console.log("India lab vacancy scan:", indiaLabCrawl);
 
-  console.log(`3) Running webpage diff monitor on up to ${limitArg} lab URLs...`);
+  console.log("3) Scanning global university lab webpages for PhD/PostDoc openings...");
+  const globalLabCrawl = await crawlLabVacanciesBatch({
+    limit: 80,
+    concurrency: 10,
+  });
+  console.log("Global lab vacancy scan:", globalLabCrawl);
+
+  console.log(`4) Running webpage diff monitor on up to ${limitArg} lab URLs...`);
   const crawl = await crawlScientistWebpages({ limit: limitArg });
   console.log("Crawl result:", {
     checked: crawl.checked,

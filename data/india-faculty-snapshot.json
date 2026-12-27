@@ -12465,21 +12465,21 @@
         "field": "Chemistry"
       },
       {
-        "name": "Arnab Dutta",
-        "title": "Professor",
-        "email": null,
-        "facultyUrl": "https://www.chem.iitb.ac.in/facultyuserview/arnab-dutta",
-        "labUrl": "https://www.chem.iitb.ac.in/facultyuserview/arnab-dutta",
-        "researchTopics": null,
-        "subfield": "Catalysis & Materials Chemistry",
-        "field": "Chemistry"
-      },
-      {
         "name": "Achintya Kumar Dutta",
         "title": "Professor",
         "email": null,
         "facultyUrl": "https://www.chem.iitb.ac.in/facultyuserview/achintya-dutta",
         "labUrl": "https://www.chem.iitb.ac.in/facultyuserview/achintya-dutta",
+        "researchTopics": null,
+        "subfield": "Catalysis & Materials Chemistry",
+        "field": "Chemistry"
+      },
+      {
+        "name": "Arnab Dutta",
+        "title": "Professor",
+        "email": null,
+        "facultyUrl": "https://www.chem.iitb.ac.in/facultyuserview/arnab-dutta",
+        "labUrl": "https://www.chem.iitb.ac.in/facultyuserview/arnab-dutta",
         "researchTopics": null,
         "subfield": "Catalysis & Materials Chemistry",
         "field": "Chemistry"
@@ -20235,6 +20235,894 @@
         "researchTopics": "Network Protocols and Architectures, Data Centers, Multimedia Streaming",
         "subfield": "Systems & Distributed Computing",
         "field": "Computer Science"
+      }
+    ]
+  },
+  "phys:in:iit-mandi:phys": {
+    "inst": {
+      "id": "in:iit-mandi",
+      "name": "IIT Mandi",
+      "city": "Mandi",
+      "lat": 31.7754,
+      "lng": 76.9861,
+      "website": "https://sps.iitmandi.ac.in"
+    },
+    "list": [
+      {
+        "name": "Bindu Radhamany",
+        "title": "Professor",
+        "email": "bindu@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmff",
+        "labUrl": "https://faculty.iitmandi.ac.in/~bindu/",
+        "researchTopics": "Experimental Condensed Matter Physics",
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Prasanth P. Jose",
+        "title": "Associate Professor",
+        "email": "prasanth@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfp",
+        "labUrl": "https://sites.google.com/site/prasanthpj/",
+        "researchTopics": "Theoretical Soft Matter Physics",
+        "subfield": "Biophysics & Soft Matter"
+      },
+      {
+        "name": "Nirmalya Kajuri",
+        "title": "Assistant Professor",
+        "email": "nirmalya@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfq",
+        "labUrl": "https://sites.google.com/view/nirmalya-kajuri/",
+        "researchTopics": "Theoretical High Energy Physics",
+        "subfield": "High Energy & Particle Physics"
+      },
+      {
+        "name": "Arti Kashyap",
+        "title": "Professor",
+        "email": "arti@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfu",
+        "labUrl": "https://faculty.iitmandi.ac.in/~arti",
+        "researchTopics": "Computational Condensed Matter Physics",
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Rahul Kothari",
+        "title": "Assistant Professor",
+        "email": "rkothari@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfj",
+        "labUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfj",
+        "researchTopics": "Cosmology",
+        "subfield": "Astrophysics & Cosmology"
+      },
+      {
+        "name": "Pradeep Kumar",
+        "title": "Professor",
+        "email": "pkumar@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfi",
+        "labUrl": "https://sites.google.com/view/quantumand2dmaterialslab/home",
+        "researchTopics": "Experimental Condensed Matter Physics",
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Kaustav Mukherjee",
+        "title": "Professor",
+        "email": "kaustav@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfd",
+        "labUrl": "https://sites.google.com/view/kaustav-iitmandi",
+        "researchTopics": "Experimental Condensed Matter Physics",
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Suman Kalyan Pal",
+        "title": "Professor",
+        "email": "suman@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmft",
+        "labUrl": "http://faculty.iitmandi.ac.in/~suman/USOLab/",
+        "researchTopics": "Experimental Atomic, Molecular and Optical Physics",
+        "subfield": "Optics, Photonics & Lasers"
+      },
+      {
+        "name": "Prabhakar Palni",
+        "title": "Assistant Professor",
+        "email": "prabhakar@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfr",
+        "labUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfr",
+        "researchTopics": "Experimental Nuclear and Particle Physics",
+        "subfield": "High Energy & Particle Physics"
+      },
+      {
+        "name": "Krishna M. Parattu",
+        "title": "Assistant Professor",
+        "email": "krishna@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfk",
+        "labUrl": "https://scholar.google.com/citations?user=NDl2mooAAAAJ&amp;hl=en&amp;oi=ao",
+        "researchTopics": "Gravitation and cosmology | Quantum information | Mathematical physics",
+        "subfield": "Quantum Information & Computing"
+      },
+      {
+        "name": "Pradyuman K Pathak",
+        "title": "Professor",
+        "email": "ppathak@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfm",
+        "labUrl": "https://sps.iitmandi.ac.in/pkpathak/quantumoptics-lab.html",
+        "researchTopics": "Theoretical Quantum Optics",
+        "subfield": "Optics, Photonics & Lasers"
+      },
+      {
+        "name": "Arko Roy",
+        "title": "Assistant Professor",
+        "email": "arko@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfw",
+        "labUrl": "https://faculty.iitmandi.ac.in/~arko/",
+        "researchTopics": "Theoretical Atomic, Molecular and Optical Physics",
+        "subfield": "Optics, Photonics & Lasers"
+      },
+      {
+        "name": "Tanushree Roy",
+        "title": "Assistant Professor",
+        "email": "tanushreeroy@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfs",
+        "labUrl": "https://scholar.google.com/citations?hl=en&amp;user=zFBpVIkAAAAJ",
+        "researchTopics": "Self-propelled systems, Active matter, Nonlinear Dynamics, Electrochemistry",
+        "subfield": "Optics, Photonics & Lasers"
+      },
+      {
+        "name": "Amal Sarkar",
+        "title": "Assistant Professor",
+        "email": "amal@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfo",
+        "labUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfo",
+        "researchTopics": "Experimental High Energy Physics",
+        "subfield": "High Energy & Particle Physics"
+      },
+      {
+        "name": "Harsh Soni",
+        "title": "Assistant Professor",
+        "email": "harsh@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfe",
+        "labUrl": "https://faculty.iitmandi.ac.in/~harsh/",
+        "researchTopics": "Theoretical Soft Matter Physics",
+        "subfield": "Biophysics & Soft Matter"
+      },
+      {
+        "name": "Ajay Soni",
+        "title": "Professor",
+        "email": "ajay@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfh",
+        "labUrl": "http://faculty.iitmandi.ac.in/~ajay/",
+        "researchTopics": "Experimental Condensed Matter Physics.",
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Hari Varma",
+        "title": "Professor",
+        "email": "hari@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty_personal.php?id=4jqlmfg",
+        "labUrl": "https://sadas.iitmandi.ac.in/index.php",
+        "researchTopics": "Theoretical Atomic, Molecular and Optical Physics",
+        "subfield": "Optics, Photonics & Lasers"
+      },
+      {
+        "name": "C.S. Yadav",
+        "title": "Professor",
+        "email": "shekhar@iitmandi.ac.in",
+        "facultyUrl": "https://sps.iitmandi.ac.in/faculty.php",
+        "labUrl": "https://sps.iitmandi.ac.in/shekhar/Homepage.html",
+        "researchTopics": "Experimental Condensed Matter Physics",
+        "subfield": "Condensed Matter & Materials"
+      }
+    ]
+  },
+  "phys:in:iiser-berhampur:phys": {
+    "inst": {
+      "id": "in:iiser-berhampur",
+      "name": "IISER Berhampur",
+      "city": "Berhampur",
+      "lat": 19.2994,
+      "lng": 84.892,
+      "website": "https://www.iiserbpr.ac.in"
+    },
+    "list": [
+      {
+        "name": "Ashok Kumar Ganguli",
+        "title": "Professor",
+        "email": "director@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/director",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/director",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Joydip Mukhopadhyay",
+        "title": "Professor",
+        "email": "joydip@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/joydip",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/joydip",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Prosenjit Mondal",
+        "title": "Professor",
+        "email": "pmondal@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/pmondal",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/pmondal",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Adinarayana Doddi",
+        "title": "Professor",
+        "email": "adoddi@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/adoddi",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/adoddi",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Jose Sebastian",
+        "title": "Professor",
+        "email": "jose@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/jose",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/jose",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "G Kasi Viswanadham",
+        "title": "Professor",
+        "email": "viswanadh@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/viswanadh",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/viswanadh",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Thirupathi Barla",
+        "title": "Professor",
+        "email": "thirupathibarla@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/thirupathibarla",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/thirupathibarla",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Vivek Tiwari",
+        "title": "Professor",
+        "email": "vivekt@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/vivekt",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/vivekt",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Prosenjit Daw",
+        "title": "Professor",
+        "email": "pdaw@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/pdaw",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/pdaw",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Sulakshana P. Mukherjee",
+        "title": "Professor",
+        "email": "spmukherji@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/spmukherji",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/spmukherji",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Arunkumar Krishnan",
+        "title": "Professor",
+        "email": "akrishnan@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/akrishnan",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/akrishnan",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Santanu Bhattacharyya",
+        "title": "Professor",
+        "email": "santanub@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/santanub",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/santanub",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Malay Kumar Rana",
+        "title": "Professor",
+        "email": "mrana@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/mrana",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/mrana",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Rakesh Kumar Pathak",
+        "title": "Professor",
+        "email": "rkpathak@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/rkpathak",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/rkpathak",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Md Nasim",
+        "title": "Professor",
+        "email": "nasim@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/nasim",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/nasim",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Ujjal Kumar Dey",
+        "title": "Professor",
+        "email": "ujjal@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/ujjal",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/ujjal",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Prashanta Garain",
+        "title": "Professor",
+        "email": "prashanta@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/prashanta",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/prashanta",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Ritabrata Sengupta",
+        "title": "Professor",
+        "email": "rb@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/rb",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/rb",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Prem Prakash Pandey",
+        "title": "Professor",
+        "email": "premp@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/premp",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/premp",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Senthil Raani KS",
+        "title": "Professor",
+        "email": "raani@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/raani",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/raani",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Amiya Kumar Mondal",
+        "title": "Professor",
+        "email": "amiya@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/amiya",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/amiya",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Bodhisatta Nandy",
+        "title": "Professor",
+        "email": "nandy@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/nandy",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/nandy",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Shashi Bhushan Singh",
+        "title": "Professor",
+        "email": "sbsingh@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sbsingh",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sbsingh",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Shikha Gandhi",
+        "title": "Professor",
+        "email": "sgandhi@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sgandhi",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sgandhi",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Ajay Perumal",
+        "title": "Professor",
+        "email": "ajay@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/ajay",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/ajay",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Rohit Soni",
+        "title": "Professor",
+        "email": "rsoni@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/rsoni",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/rsoni",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Sandeep Chatterjee",
+        "title": "Professor",
+        "email": "sandeep@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sandeep",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sandeep",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Ruthrotha Selvi Bharathavikru",
+        "title": "Professor",
+        "email": "brselvi@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/brselvi",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/brselvi",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Seshadri Chintapalli",
+        "title": "Professor",
+        "email": "seshu@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/seshu",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/seshu",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Rajesh S",
+        "title": "Professor",
+        "email": "rajesh@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/rajesh",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/rajesh",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Hema Sundara Siva Ramakrishna Matte",
+        "title": "Professor",
+        "email": "ramakrishnam@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/ramakrishnam",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/ramakrishnam",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Laxmidhar Rout",
+        "title": "Professor",
+        "email": "ldrout@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/ldrout",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/ldrout",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Neelam Sinha",
+        "title": "Professor",
+        "email": "neelams@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/neelams",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/neelams",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Bhaskar Sen Gupta",
+        "title": "Professor",
+        "email": "bhaskar@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/bhaskar",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/bhaskar",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Bikas Chandra Das",
+        "title": "Professor",
+        "email": "bikasd@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/bikasd",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/bikasd",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Victor Mukherjee",
+        "title": "Professor",
+        "email": "mukherjeev@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/mukherjeev",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/mukherjeev",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Pabitra Barik",
+        "title": "Professor",
+        "email": "pabitra@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/pabitra",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/pabitra",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Bikashkali Midya",
+        "title": "Professor",
+        "email": "midya@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/midya",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/midya",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Vinay Bulusu",
+        "title": "Professor",
+        "email": "vbulusu@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/vbulusu",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/vbulusu",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Shanti Swaroop Srivastava",
+        "title": "Professor",
+        "email": "shanti@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/shanti",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/shanti",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Vyas Akondi",
+        "title": "Professor",
+        "email": "vakondi@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/vakondi",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/vakondi",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Azhar M Shaikh",
+        "title": "Professor",
+        "email": "azharms@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/azharms",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/azharms",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Tushar Mouli Chakraborti",
+        "title": "Professor",
+        "email": "tusharmc@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/tusharmc",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/tusharmc",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Chandan Maity",
+        "title": "Professor",
+        "email": "cmaity@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/cmaity",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/cmaity",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Subal Dey",
+        "title": "Professor",
+        "email": "subal@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/subal",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/subal",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Anabik Pal",
+        "title": "Professor",
+        "email": "anabikpal@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/anabikpal",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/anabikpal",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Gohil Singh Thakur",
+        "title": "Professor",
+        "email": "gsthakur@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/gsthakur",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/gsthakur",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Amit Kumar Simlandy",
+        "title": "Professor",
+        "email": "asimlandy@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/asimlandy",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/asimlandy",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Pravat Kumar Parida",
+        "title": "Professor",
+        "email": "pravatparida@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/pravatparida",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/pravatparida",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Parikshit Moitra",
+        "title": "Professor",
+        "email": "parikshit@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/parikshit",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/parikshit",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Somrita Ray",
+        "title": "Professor",
+        "email": "somrita@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/somrita",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/somrita",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Tanmoy Modak",
+        "title": "Professor",
+        "email": "tanmoyy@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/tanmoyy",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/tanmoyy",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Rahul Sharma",
+        "title": "Professor",
+        "email": "rahulsharma@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/rahulsharma",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/rahulsharma",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Chinmaya Kumar Dehury",
+        "title": "Professor",
+        "email": "dehury@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/dehury",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/dehury",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Pragnaditya Malakar",
+        "title": "Professor",
+        "email": "pmalakar@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/pmalakar",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/pmalakar",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Ritika Kaushal",
+        "title": "Professor",
+        "email": "ritikak@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/ritikak",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/ritikak",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Gagan Mandal",
+        "title": "Professor",
+        "email": "gaganm@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/gaganm",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/gaganm",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Debarati Chattopadhyay",
+        "title": "Professor",
+        "email": "debaratic@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/debaratic",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/debaratic",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Kiran Kumar Reddy S",
+        "title": "Professor",
+        "email": "kiranrs@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/kiranrs",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/kiranrs",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Narayan Bose",
+        "title": "Professor",
+        "email": "narayanb@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/narayanb",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/narayanb",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Sangita Das",
+        "title": "Professor",
+        "email": "sangitad@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sangitad",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sangitad",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Debanjan Chandra",
+        "title": "Professor",
+        "email": "debanjanc@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/debanjanc",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/debanjanc",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Tejavath Charan Teja",
+        "title": "Professor",
+        "email": "charant@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/charant",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/charant",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Chandan Kumar",
+        "title": "Professor",
+        "email": "chandank@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/chandank",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/chandank",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Satyabrata Jana",
+        "title": "Professor",
+        "email": "satyabrataj@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/satyabrataj",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/satyabrataj",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Bhavana Tiwari",
+        "title": "Professor",
+        "email": "btiwari@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/btiwari",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/btiwari",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Haritha C",
+        "title": "Professor",
+        "email": "harithac@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/harithac",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/harithac",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Kannan Pachamuthu",
+        "title": "Professor",
+        "email": "kannanp@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/kannanp",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/kannanp",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Tribikram Pradhan",
+        "title": "Professor",
+        "email": "tribikramp@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/tribikramp",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/tribikramp",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Sougata Mallick",
+        "title": "Professor",
+        "email": "sougata@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sougata",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sougata",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Sourav Mallick",
+        "title": "Professor",
+        "email": "sourav@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/sourav",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/sourav",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Anita Halder",
+        "title": "Professor",
+        "email": "anitah@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/anitah",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/anitah",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Aritra Sarkar",
+        "title": "Professor",
+        "email": "aritras@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/aritras",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/aritras",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Saumyak Mukherjee",
+        "title": "Professor",
+        "email": "saumyakm@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/saumyakm",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/saumyakm",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Gopi Nath Daptary",
+        "title": "Professor",
+        "email": "gopinathd@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/gopinathd",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/gopinathd",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Debaprasanna Kar",
+        "title": "Professor",
+        "email": "debaprasannak@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/debaprasannak",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/debaprasannak",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Munesh Kumar Harioudh",
+        "title": "Professor",
+        "email": "munesh@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/munesh",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/munesh",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
+      },
+      {
+        "name": "Tapas Paul",
+        "title": "Professor",
+        "email": "tapasp@iiserbpr.ac.in",
+        "facultyUrl": "https://www.iiserbpr.ac.in/people/profile/tapasp",
+        "labUrl": "https://www.iiserbpr.ac.in/people/profile/tapasp",
+        "researchTopics": null,
+        "subfield": "Condensed Matter & Materials"
       }
     ]
   }

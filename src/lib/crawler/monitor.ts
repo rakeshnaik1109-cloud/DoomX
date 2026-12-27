@@ -719,11 +719,18 @@ export async function crawlLabVacanciesBatch(options: {
       }
 
       if (detected.length > 0) {
+        const seenDegUrl = new Set<string>();
+        const deduped = detected.filter((v) => {
+          const k = `${v.degree_level}:${v.source_url}`;
+          if (seenDegUrl.has(k)) return false;
+          seenDegUrl.add(k);
+          return true;
+        });
         professorsHiring++;
-        for (const vac of detected.slice(0, 2)) {
+        for (const vac of deduped.slice(0, 2)) {
           const vacId = `lab:${crypto
             .createHash("sha1")
-            .update(`${sci.id}:${vac.degree_level}:${vac.title.toLowerCase().slice(0, 40)}`)
+            .update(`${sci.id}:${vac.degree_level}:${vac.source_url}`)
             .digest("hex")
             .slice(0, 14)}`;
           const res = insertVacancy.run(

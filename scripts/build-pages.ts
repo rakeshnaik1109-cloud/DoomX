@@ -238,6 +238,7 @@ async function main() {
       draftIntent: "PhD",
       draftSciId: null,
       bookmarks: JSON.parse(localStorage.getItem("doomx_bookmarks") || "[]"),
+      outreach: JSON.parse(localStorage.getItem("doomx_outreach") || "{}"),
       alerts: JSON.parse(localStorage.getItem("doomx_alerts") || "[]")
     };
 
@@ -378,6 +379,39 @@ async function main() {
       });
     };
 
+    window.setOutreachStatus = function(id, status) {
+      if (!status || status === "None") delete state.outreach[id];
+      else {
+        state.outreach[id] = status;
+        if (!isBookmarked("scientist", id)) {
+          state.bookmarks.unshift("scientist:" + id);
+          localStorage.setItem("doomx_bookmarks", JSON.stringify(state.bookmarks));
+        }
+      }
+      localStorage.setItem("doomx_outreach", JSON.stringify(state.outreach));
+      render();
+    };
+
+    window.exportScientistsCsv = function(scope) {
+      const list = scope === "watchlist"
+        ? state.data.scientists.filter((s) => isBookmarked("scientist", s.id) || state.outreach[s.id])
+        : filteredScientists();
+      const header = ["Name","Title","Field","Subfields","Institution","City","Country","Email","Lab/Faculty URL","Open Vacancies","Outreach Status"];
+      const escCell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+      const rows = list.map((s) => [
+        s.name, s.title, s.primary_field, s.subfields.join("; "),
+        s.institution_name || "", s.city || "", s.country,
+        s.email || "", s.lab_url || s.homepage_url || "",
+        s.open_vacancies_count || 0, state.outreach[s.id] || "Not Contacted"
+      ].map(escCell).join(","));
+      const blob = new Blob([[header.join(","), ...rows].join("\\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = scope === "watchlist" ? "doomx-outreach-tracker.csv" : "doomx-scientists-export.csv";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+
     window.openProfile = function(id) {
       const sci = state.data.scientists.find((s) => s.id === id);
       if (!sci) return;
@@ -387,6 +421,7 @@ async function main() {
       const rawUrl = sci.lab_url || sci.homepage_url;
       const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
       const draft = buildColdEmailDraft(sci, state.draftIntent || "PhD");
+      const curStatus = state.outreach[id] || "None";
       const mailtoHref = sci.email
         ? "mailto:" + encodeURIComponent(sci.email) + "?subject=" + encodeURIComponent(draft.subject) + "&body=" + encodeURIComponent(draft.body)
         : null;
@@ -407,6 +442,9 @@ async function main() {
               \${sci.email ? '<a class="btn btn-secondary btn-sm" href="mailto:' + esc(sci.email) + '">✉ ' + esc(sci.email) + '</a>' : ""}
               \${webpage ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(webpage) + '">Lab / Faculty Page ↗</a>' : ""}
               \${sci.orcid ? '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" href="https://orcid.org/' + esc(sci.orcid) + '">ORCID ↗</a>' : ""}
+              <select class="select" style="width:auto;padding:5px 8px;font-size:0.8rem" onchange="setOutreachStatus('\${esc(sci.id)}', this.value)" title="Track your outreach progress">
+                \${["None","Saved","Drafted","Emailed","Replied","Interview"].map((st) => '<option value="' + st + '" ' + (curStatus === st ? 'selected' : '') + '>' + (st === "None" ? "Outreach: Track..." : "Status: " + st) + '</option>').join("")}
+              </select>
             </div>
             <p style="color:var(--text-secondary);margin-bottom:18px">\${esc(sci.research_summary || "")}</p>
             <h3 class="panel-title">Open Vacancies (\${vacs.length})</h3>
@@ -419,7 +457,7 @@ async function main() {
             <input id="modal-draft-subject" class="input" readonly value="\${esc(draft.subject)}" style="font-size:0.83rem;margin-bottom:8px" />
             <textarea id="modal-draft-body" class="input" rows="6" readonly style="font-size:0.82rem;line-height:1.45;margin-bottom:8px;font-family:inherit">\${esc(draft.body)}</textarea>
             <div class="card-links" style="margin-bottom:18px">
-              \${mailtoHref ? '<a class="btn btn-primary btn-sm" href="' + esc(mailtoHref) + '">✉ Open in Mail App</a>' : ''}
+              \${mailtoHref ? '<a class="btn btn-primary btn-sm" href="' + esc(mailtoHref) + '" onclick="setOutreachStatus(\\'' + esc(sci.id) + '\\', \\'Drafted\\')">✉ Open in Mail App</a>' : ''}
               <button id="copy-body-btn" type="button" class="btn btn-secondary btn-sm" onclick="copyDraftText('modal-draft-body','copy-body-btn','Copy Draft')">Copy Draft</button>
               <button id="copy-subj-btn" type="button" class="btn btn-secondary btn-sm" onclick="copyDraftText('modal-draft-subject','copy-subj-btn','Copy Subject')">Copy Subject</button>
             </div>
@@ -579,16 +617,20 @@ async function main() {
         \${topInsts.length > 1 ? '<div class="chip-grid" style="margin-bottom:12px"><button type="button" class="filter-chip ' + (state.institute === "ALL" ? "active" : "") + '" onclick="setInstitute(\\'ALL\\')">All (' + list.length + ')</button>' + topInsts.map(([n, c]) => '<button type="button" class="filter-chip ' + (state.institute === n ? "active" : "") + '" onclick="setInstitute(\\'' + esc(n).replace(/'/g, "\\\\'") + '\\')">' + esc(n) + ' (' + c + ')</button>').join("") + '</div>' : ''}
         <div class="results-toolbar">
           <div class="results-meta">Showing <strong>\${shown}</strong> of <strong>\${list.length}</strong> matching scientists</div>
-          <select class="select" style="width:auto" onchange="state.sort=this.value;render()">
-            <option value="vacancies" \${state.sort==='vacancies'?'selected':''}>Most Open Vacancies</option>
-            <option value="updated" \${state.sort==='updated'?'selected':''}>Recently Updated</option>
-            <option value="name" \${state.sort==='name'?'selected':''}>Name (A-Z)</option>
-          </select>
+          <div class="toolbar-controls">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="exportScientistsCsv('filtered')">⬇ Export CSV</button>
+            <select class="select" style="width:auto" onchange="state.sort=this.value;render()">
+              <option value="vacancies" \${state.sort==='vacancies'?'selected':''}>Most Open Vacancies</option>
+              <option value="updated" \${state.sort==='updated'?'selected':''}>Recently Updated</option>
+              <option value="name" \${state.sort==='name'?'selected':''}>Name (A-Z)</option>
+            </select>
+          </div>
         </div>
         <div class="cards-grid">
           \${list.slice(0, shown).map((s) => {
             const rawUrl = s.lab_url || s.homepage_url;
             const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
+            const st = state.outreach[s.id];
             return \`
             <article class="card">
               <div class="card-top">
@@ -602,6 +644,7 @@ async function main() {
                 <span class="tag" style="background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border);font-weight:600">\${esc(s.primary_field)}</span>
                 \${s.subfields.slice(0,2).map((sf) => '<span class="tag">' + esc(sf) + '</span>').join("")}
                 \${s.open_degree_levels.map((lvl) => '<span class="degree-badge degree-' + esc(lvl.split(" ")[0]) + '">Open ' + esc(lvl) + '</span>').join("")}
+                \${st ? '<span class="degree-badge degree-PostDoc">● ' + esc(st) + '</span>' : ''}
               </div>
               <p class="card-summary">\${esc(s.research_summary || "")}</p>
               <div class="card-footer">
@@ -761,13 +804,27 @@ async function main() {
     }
 
     function renderWatchlistTab() {
-      const savedScientists = state.data.scientists.filter((s) => isBookmarked("scientist", s.id));
+      const savedScientists = state.data.scientists.filter((s) => isBookmarked("scientist", s.id) || state.outreach[s.id]);
       const savedVacancies = state.data.vacancies.filter((v) => isBookmarked("vacancy", v.id));
+      const counts = { Saved: 0, Drafted: 0, Emailed: 0, Replied: 0, Interview: 0 };
+      savedScientists.forEach((s) => {
+        const st = state.outreach[s.id] || "Saved";
+        if (counts[st] !== undefined) counts[st]++;
+      });
       return \`
         <div style="display:flex;flex-direction:column;gap:24px">
+          <section class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+              <h2 class="panel-title" style="margin-bottom:0">Personal Outreach Tracker (\${savedScientists.length} professors)</h2>
+              <button type="button" class="btn btn-primary btn-sm" onclick="exportScientistsCsv('watchlist')">⬇ Export Outreach CSV</button>
+            </div>
+            <div class="tags-row">
+              \${Object.entries(counts).map(([k, v]) => '<span class="tag"><strong>' + v + '</strong>&nbsp;' + k + '</span>').join("")}
+            </div>
+          </section>
           <section>
             <h2 class="panel-title">Saved Scientists &amp; Labs (\${savedScientists.length})</h2>
-            \${savedScientists.length === 0 ? '<div class="empty-state">No scientists saved yet. Click <strong>☆ Save</strong> on any scientist card.</div>' : renderScientistsList(savedScientists)}
+            \${savedScientists.length === 0 ? '<div class="empty-state">No scientists saved yet. Click <strong>☆ Save</strong> on any scientist card or pick an outreach status inside a professor modal.</div>' : renderScientistsList(savedScientists)}
           </section>
           <section>
             <h2 class="panel-title">Saved Vacancies (\${savedVacancies.length})</h2>
