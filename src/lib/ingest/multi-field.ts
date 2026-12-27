@@ -7,6 +7,7 @@ import {
 } from "../physics-taxonomy";
 import type { DegreeLevel } from "../types";
 import { syncPhysicsFromOpenSources, type SyncSummary } from "./physics";
+import { syncUniversityProfessors } from "./professors";
 
 interface RorOrganization {
   id: string;
@@ -546,6 +547,10 @@ export async function syncMultiFieldFromOpenSources(
       }
     }
 
+    const profResult = await syncUniversityProfessors();
+    totalScientists += profResult.professorsAdded;
+    totalInstitutions += profResult.institutionsAdded;
+
     db.prepare(
       `UPDATE sync_runs SET status = ?, scientists_added = ?, vacancies_added = ?, institutions_added = ?, finished_at = ? WHERE id = ?`
     ).run(
@@ -561,7 +566,7 @@ export async function syncMultiFieldFromOpenSources(
       scientistsAdded: totalScientists,
       vacanciesAdded: totalVacancies,
       institutionsAdded: totalInstitutions,
-      source: "inspire-hep+orcid+europepmc+ror",
+      source: "inspire-hep+orcid+europepmc+ror+wikidata",
       fieldsSynced,
     };
   } catch (err) {

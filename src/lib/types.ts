@@ -100,6 +100,7 @@ export interface FacetItem {
 
 export interface DirectoryStats {
   total_scientists: number;
+  professors_count: number;
   total_institutions: number;
   total_open_vacancies: number;
   total_countries: number;

@@ -90,6 +90,11 @@ export function getDirectoryStats(): DirectoryStats {
   const sCount = db
     .prepare(`SELECT COUNT(*) AS c FROM scientists`)
     .get<{ c: number }>()?.c ?? 0;
+  const profCount = db
+    .prepare(
+      `SELECT COUNT(*) AS c FROM scientists WHERE title LIKE '%Professor%' OR title LIKE '%Principal Investigator%' OR title LIKE '%Faculty%'`
+    )
+    .get<{ c: number }>()?.c ?? 0;
   const iCount = db
     .prepare(`SELECT COUNT(*) AS c FROM institutions`)
     .get<{ c: number }>()?.c ?? 0;
@@ -127,6 +132,7 @@ export function getDirectoryStats(): DirectoryStats {
 
   return {
     total_scientists: sCount,
+    professors_count: profCount,
     total_institutions: iCount,
     total_open_vacancies: vOpen,
     total_countries: countries,
@@ -141,6 +147,7 @@ export function getDirectoryStats(): DirectoryStats {
 export interface ScientistFilterParams {
   q?: string;
   field?: string;
+  role?: string;
   country?: string;
   subfield?: string;
   degree?: string;
@@ -162,14 +169,20 @@ export function searchScientists(params: ScientistFilterParams = {}) {
   if (params.q && params.q.trim()) {
     const pattern = `%${params.q.trim()}%`;
     whereClauses.push(
-      `(s.name LIKE ? OR s.institution_name LIKE ? OR s.subfields LIKE ? OR s.research_summary LIKE ? OR s.country LIKE ? OR s.primary_field LIKE ?)`
+      `(s.name LIKE ? OR s.title LIKE ? OR s.institution_name LIKE ? OR s.subfields LIKE ? OR s.research_summary LIKE ? OR s.country LIKE ? OR s.primary_field LIKE ?)`
     );
-    args.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
   }
 
   if (params.field && params.field !== "ALL") {
     whereClauses.push(`s.primary_field = ?`);
     args.push(params.field);
+  }
+
+  if (params.role === "professor") {
+    whereClauses.push(
+      `(s.title LIKE '%Professor%' OR s.title LIKE '%Principal Investigator%' OR s.title LIKE '%Faculty%')`
+    );
   }
 
   if (params.country && params.country !== "ALL") {

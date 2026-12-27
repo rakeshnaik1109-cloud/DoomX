@@ -26,6 +26,7 @@ interface Props {
   initialFilters: {
     q: string;
     field: string;
+    role: string;
     country: string;
     subfield: string;
     degree: string;
@@ -65,6 +66,7 @@ export function ScientistsExplorer({
   const [data, setData] = useState<ScientistsResponse>(initialData);
   const [q, setQ] = useState(initialFilters.q);
   const [field, setField] = useState(initialFilters.field);
+  const [role, setRole] = useState(initialFilters.role);
   const [country, setCountry] = useState(initialFilters.country);
   const [subfield, setSubfield] = useState(initialFilters.subfield);
   const [degree, setDegree] = useState(
@@ -84,6 +86,7 @@ export function ScientistsExplorer({
     setPrevInitial(initialData);
     setData(initialData);
     setField(initialFilters.field);
+    setRole(initialFilters.role);
     setCountry(initialFilters.country);
     setSubfield(initialFilters.subfield);
   }
@@ -91,6 +94,7 @@ export function ScientistsExplorer({
   async function runQuery(next: {
     q?: string;
     field?: string;
+    role?: string;
     country?: string;
     subfield?: string;
     degree?: string;
@@ -99,6 +103,7 @@ export function ScientistsExplorer({
   }) {
     const nextQ = next.q !== undefined ? next.q : q;
     const nextField = next.field !== undefined ? next.field : field;
+    const nextRole = next.role !== undefined ? next.role : role;
     const nextCountry = next.country !== undefined ? next.country : country;
     const nextSubfield = next.subfield !== undefined ? next.subfield : subfield;
     const nextDegree = next.degree !== undefined ? next.degree : degree;
@@ -107,6 +112,7 @@ export function ScientistsExplorer({
 
     setQ(nextQ);
     setField(nextField);
+    setRole(nextRole);
     setCountry(nextCountry);
     setSubfield(nextSubfield);
     setDegree(nextDegree);
@@ -117,6 +123,7 @@ export function ScientistsExplorer({
     const sp = new URLSearchParams();
     if (nextQ.trim()) sp.set("q", nextQ.trim());
     if (nextField !== "ALL") sp.set("field", nextField);
+    if (nextRole !== "ALL") sp.set("role", nextRole);
     if (nextCountry !== "ALL") sp.set("country", nextCountry);
     if (nextSubfield !== "ALL") sp.set("subfield", nextSubfield);
     if (nextDegree === "OPEN_ANY") {
@@ -145,6 +152,7 @@ export function ScientistsExplorer({
     runQuery({
       q: "",
       field: "ALL",
+      role: "ALL",
       country: "ALL",
       subfield: "ALL",
       degree: "ALL",
@@ -156,6 +164,7 @@ export function ScientistsExplorer({
   const hasActiveFilters =
     q.trim() !== "" ||
     field !== "ALL" ||
+    role !== "ALL" ||
     country !== "ALL" ||
     subfield !== "ALL" ||
     degree !== "ALL";
@@ -225,6 +234,28 @@ export function ScientistsExplorer({
                 <span className="facet-count">{item.count}</span>
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="filter-group">
+          <span className="filter-label">Academic Role</span>
+          <div className="chip-grid">
+            <button
+              type="button"
+              id="chip-role-all"
+              className={`filter-chip${role === "ALL" ? " active" : ""}`}
+              onClick={() => runQuery({ role: "ALL", page: 1 })}
+            >
+              All Roles
+            </button>
+            <button
+              type="button"
+              id="chip-role-professor"
+              className={`filter-chip${role === "professor" ? " active" : ""}`}
+              onClick={() => runQuery({ role: "professor", page: 1 })}
+            >
+              Professors &amp; Faculty
+            </button>
           </div>
         </div>
 
@@ -303,6 +334,7 @@ export function ScientistsExplorer({
           <div className="results-meta">
             Showing <strong>{data.scientists.length}</strong> of{" "}
             <strong>{data.total}</strong> indexed scientists
+            {role === "professor" ? " (Professors & Faculty)" : ""}
             {field !== "ALL" ? ` in ${field}` : ""}
             {loading ? " · Updating..." : ""}
           </div>
@@ -344,84 +376,98 @@ export function ScientistsExplorer({
           </div>
         ) : (
           <div className="cards-grid">
-            {data.scientists.map((sci) => (
-              <article key={sci.id} className="card">
-                <div className="card-top">
-                  <div>
-                    <Link
-                      href={`/scientists/${encodeURIComponent(sci.id)}`}
-                      className="scientist-name"
-                    >
-                      {sci.name}
-                    </Link>
-                    <p className="scientist-role">
-                      {sci.title} · {sci.institution_name || "Independent / Global"}
-                    </p>
-                  </div>
-                  <span className="country-badge" title={sci.country}>
-                    <span>{countryCodeToFlag(sci.country_code)}</span>
-                    <span>{sci.country_code}</span>
-                  </span>
-                </div>
-
-                <div className="tags-row">
-                  <span
-                    className="tag"
-                    style={{
-                      background: "var(--accent-soft)",
-                      color: "var(--accent)",
-                      borderColor: "var(--accent-border)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {sci.primary_field}
-                  </span>
-                  {sci.subfields.slice(0, 2).map((sf) => (
-                    <span key={sf} className="tag">
-                      {sf}
-                    </span>
-                  ))}
-                  {sci.open_degree_levels &&
-                    sci.open_degree_levels.map((lvl) => (
-                      <span
-                        key={lvl}
-                        className={`degree-badge degree-${lvl.split(" ")[0]}`}
+            {data.scientists.map((sci) => {
+              const webpageUrl = sci.lab_url || sci.homepage_url;
+              return (
+                <article key={sci.id} className="card">
+                  <div className="card-top">
+                    <div>
+                      <Link
+                        href={`/scientists/${encodeURIComponent(sci.id)}`}
+                        className="scientist-name"
                       >
-                        Open {lvl}
+                        {sci.name}
+                      </Link>
+                      <p className="scientist-role">
+                        {sci.title} · {sci.institution_name || "Independent / Global"}
+                      </p>
+                    </div>
+                    <span className="country-badge" title={sci.country}>
+                      <span>{countryCodeToFlag(sci.country_code)}</span>
+                      <span>{sci.country_code}</span>
+                    </span>
+                  </div>
+
+                  <div className="tags-row">
+                    <span
+                      className="tag"
+                      style={{
+                        background: "var(--accent-soft)",
+                        color: "var(--accent)",
+                        borderColor: "var(--accent-border)",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {sci.primary_field}
+                    </span>
+                    {sci.subfields.slice(0, 2).map((sf) => (
+                      <span key={sf} className="tag">
+                        {sf}
                       </span>
                     ))}
-                </div>
-
-                <p className="card-summary">
-                  {sci.research_summary ||
-                    `Research group at ${sci.institution_name || sci.country} working on ${sci.subfields.join(", ")}.`}
-                </p>
-
-                <div className="card-footer">
-                  <span className="monitor-status">
-                    <span className="status-dot" />
-                    <span>{formatRelativeDate(sci.last_webpage_update_at)}</span>
-                  </span>
-
-                  <div className="card-links">
-                    <BookmarkButton
-                      itemType="scientist"
-                      itemId={sci.id}
-                      initialSaved={bookmarkedSet.has(`scientist:${sci.id}`)}
-                    />
-                    <Link
-                      href={`/scientists/${encodeURIComponent(sci.id)}`}
-                      className="btn btn-secondary btn-sm"
-                    >
-                      Profile
-                      {sci.open_vacancies_count
-                        ? ` (${sci.open_vacancies_count})`
-                        : ""}
-                    </Link>
+                    {sci.open_degree_levels &&
+                      sci.open_degree_levels.map((lvl) => (
+                        <span
+                          key={lvl}
+                          className={`degree-badge degree-${lvl.split(" ")[0]}`}
+                        >
+                          Open {lvl}
+                        </span>
+                      ))}
                   </div>
-                </div>
-              </article>
-            ))}
+
+                  <p className="card-summary">
+                    {sci.research_summary ||
+                      `Research group at ${sci.institution_name || sci.country} working on ${sci.subfields.join(", ")}.`}
+                  </p>
+
+                  <div className="card-footer">
+                    <span className="monitor-status">
+                      <span className="status-dot" />
+                      <span>{formatRelativeDate(sci.last_webpage_update_at)}</span>
+                    </span>
+
+                    <div className="card-links">
+                      {webpageUrl && (
+                        <a
+                          href={webpageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-link"
+                          title={webpageUrl}
+                        >
+                          Webpage ↗
+                        </a>
+                      )}
+                      <BookmarkButton
+                        itemType="scientist"
+                        itemId={sci.id}
+                        initialSaved={bookmarkedSet.has(`scientist:${sci.id}`)}
+                      />
+                      <Link
+                        href={`/scientists/${encodeURIComponent(sci.id)}`}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        Profile
+                        {sci.open_vacancies_count
+                          ? ` (${sci.open_vacancies_count})`
+                          : ""}
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
 

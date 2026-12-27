@@ -35,6 +35,7 @@ async function ScientistsDirectoryContent({
 
   const q = getParam(sp, "q");
   const field = getParam(sp, "field", "ALL");
+  const role = getParam(sp, "role", "ALL");
   const country = getParam(sp, "country", "ALL");
   const subfield = getParam(sp, "subfield", "ALL");
   const degree = getParam(sp, "degree", "ALL");
@@ -54,6 +55,7 @@ async function ScientistsDirectoryContent({
   const initialData = searchScientists({
     q: q || undefined,
     field,
+    role,
     country,
     subfield,
     degree,
@@ -70,16 +72,16 @@ async function ScientistsDirectoryContent({
           <div className="hero-top">
             <div>
               <div className="hero-kicker">
-                Unified Global Academia Platform · All Disciplines Live
+                Unified Global Academia Platform · Professors &amp; Researchers
               </div>
               <h1 className="page-title">
-                Every Scientist &amp; Academic Opening Around the World
+                University Professors, Scientists &amp; Open Academic Positions
               </h1>
               <p className="page-subtitle">
-                Indexing researchers across Physics, Computer Science, Biology,
-                Chemistry, Mathematics, and Earth Science—with continuous lab
-                webpage monitoring and live PhD, PostDoc, and Master vacancy
-                filtering.
+                Indexing professors and research groups across global universities
+                in Physics, Computer Science, Biology, Chemistry, Mathematics, and
+                Earth Science—with direct faculty webpages and live PhD, PostDoc,
+                and Master vacancies.
               </p>
             </div>
             <div className="card-links">
@@ -101,6 +103,10 @@ async function ScientistsDirectoryContent({
               <div className="stat-label">Scientists Indexed</div>
             </div>
             <div className="stat-card">
+              <div className="stat-value">{stats.professors_count}</div>
+              <div className="stat-label">Professors &amp; Faculty</div>
+            </div>
+            <div className="stat-card">
               <div className="stat-value">{stats.total_countries}</div>
               <div className="stat-label">Countries Represented</div>
             </div>
@@ -116,10 +122,6 @@ async function ScientistsDirectoryContent({
               <div className="stat-value">{stats.master_vacancies}</div>
               <div className="stat-label">Open Master Openings</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-value">{stats.recent_updates_count}</div>
-              <div className="stat-label">Webpage Updates Logged</div>
-            </div>
           </div>
         </div>
       </section>
@@ -132,6 +134,7 @@ async function ScientistsDirectoryContent({
             initialFilters={{
               q,
               field,
+              role,
               country,
               subfield,
               degree,

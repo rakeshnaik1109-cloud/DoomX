@@ -11,7 +11,7 @@ import {
   getDirectoryStats,
   getRecentWebpageUpdates,
 } from "../src/lib/queries";
-import type { Scientist, Vacancy } from "../src/lib/types";
+import type { DegreeLevel, Scientist, Vacancy } from "../src/lib/types";
 
 const OUT_DIR = path.join(process.cwd(), "pages-dist");
 
@@ -55,9 +55,11 @@ async function main() {
       } catch {
         arxivCategories = [];
       }
-      const openDegrees = r.open_degrees
-        ? Array.from(new Set(String(r.open_degrees).split(",").filter(Boolean)))
-        : [];
+      const openDegrees = (
+        r.open_degrees
+          ? Array.from(new Set(String(r.open_degrees).split(",").filter(Boolean)))
+          : []
+      ) as DegreeLevel[];
       return {
         id: String(r.id),
         name: String(r.name),
@@ -78,7 +80,7 @@ async function main() {
         last_webpage_update_at: r.last_webpage_update_at
           ? String(r.last_webpage_update_at)
           : null,
-        webpage_status: String(r.webpage_status || "active"),
+        webpage_status: String(r.webpage_status || "active") as Scientist["webpage_status"],
         source: String(r.source || "inspire-hep"),
         open_vacancies_count: Number(r.open_vacancies_count || 0),
         open_degree_levels: openDegrees,
@@ -189,9 +191,9 @@ async function main() {
       <div class="hero-top">
         <div>
           <div class="hero-kicker">Published Static Snapshot · Auto-Updated Every 6 Hours via GitHub Actions</div>
-          <h1 class="page-title">Every Scientist &amp; Academic Opening Around the World</h1>
+          <h1 class="page-title">University Professors, Scientists &amp; Open Academic Positions</h1>
           <p class="page-subtitle">
-            Unified academic directory across Physics, Computer Science, Biology, Chemistry, Mathematics, and Earth Science—searchable by country, subfield, and open PhD, PostDoc, and Master positions.
+            Indexing professors and research groups across global universities in Physics, Computer Science, Biology, Chemistry, Mathematics, and Earth Science—with direct faculty webpages and live PhD, PostDoc, and Master vacancies.
           </p>
         </div>
         <div class="card-links">
@@ -224,6 +226,7 @@ async function main() {
       tab: "scientists",
       q: "",
       field: "ALL",
+      role: "ALL",
       subfield: "ALL",
       country: "ALL",
       degree: "ALL",
@@ -267,11 +270,11 @@ async function main() {
       const s = state.data.stats;
       document.getElementById("stats-strip").innerHTML = [
         [s.total_scientists, "Scientists Indexed"],
+        [s.professors_count || 0, "Professors & Faculty"],
         [s.total_countries, "Countries Represented"],
         [s.phd_vacancies, "Open PhD Vacancies"],
         [s.postdoc_vacancies, "Open PostDoc Positions"],
-        [s.master_vacancies, "Open Master Openings"],
-        [s.recent_updates_count, "Webpage Updates Logged"]
+        [s.master_vacancies, "Open Master Openings"]
       ].map(([v, l]) => '<div class="stat-card"><div class="stat-value">' + v + '</div><div class="stat-label">' + l + '</div></div>').join("");
 
       document.getElementById("footer-meta").textContent = "Snapshot updated: " + state.data.generatedAt.slice(0, 16).replace("T", " ") + " UTC";
@@ -306,6 +309,7 @@ async function main() {
       if (!sci) return;
       const vacs = state.data.vacancies.filter((v) => v.scientist_id === id);
       const upds = state.data.updates.filter((u) => u.scientist_id === id);
+      const webpage = sci.lab_url || sci.homepage_url;
       const modal = document.getElementById("modal-root");
       modal.innerHTML = \`
         <div class="modal-backdrop" onclick="if(event.target===this) closeProfile()">
@@ -321,7 +325,7 @@ async function main() {
             <div class="tags-row" style="margin-bottom:14px">
               \${sci.subfields.map((sf) => '<span class="tag">' + esc(sf) + '</span>').join("")}
               \${sci.orcid ? '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" href="https://orcid.org/' + esc(sci.orcid) + '">ORCID ↗</a>' : ""}
-              \${sci.homepage_url ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(sci.homepage_url) + '">Official Webpage ↗</a>' : ""}
+              \${webpage ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(webpage) + '">Official Webpage ↗</a>' : ""}
             </div>
             <p style="color:var(--text-secondary);margin-bottom:18px">\${esc(sci.research_summary || "")}</p>
             <h3 class="panel-title">Open Vacancies (\${vacs.length})</h3>
@@ -341,12 +345,13 @@ async function main() {
       const q = state.q.trim().toLowerCase();
       let list = state.data.scientists.filter((s) => {
         if (state.field !== "ALL" && s.primary_field !== state.field) return false;
+        if (state.role === "professor" && !/professor|principal investigator|faculty/i.test(s.title || "")) return false;
         if (state.country !== "ALL" && s.country_code !== state.country) return false;
         if (state.subfield !== "ALL" && !s.subfields.includes(state.subfield)) return false;
         if (state.degree === "OPEN_ANY" && !(s.open_vacancies_count > 0)) return false;
         if (state.degree !== "ALL" && state.degree !== "OPEN_ANY" && !s.open_degree_levels.includes(state.degree)) return false;
         if (q) {
-          const hay = (s.name + " " + (s.institution_name || "") + " " + s.country + " " + s.primary_field + " " + s.subfields.join(" ") + " " + (s.research_summary || "")).toLowerCase();
+          const hay = (s.name + " " + (s.title || "") + " " + (s.institution_name || "") + " " + s.country + " " + s.primary_field + " " + s.subfields.join(" ") + " " + (s.research_summary || "")).toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -412,6 +417,15 @@ async function main() {
               \${Object.entries(fieldCounts).sort((a,b)=>b[1]-a[1]).map(([k,c]) => '<button type="button" class="facet-item ' + (state.field===k?'active':'') + '" onclick="setField(\\'' + esc(k) + '\\')"><span class="facet-name">' + esc(k) + '</span><span class="facet-count">' + c + '</span></button>').join("")}
             </div>
           </div>
+          \${mode === "scientists" ? \`
+          <div class="filter-group">
+            <span class="filter-label">Academic Role</span>
+            <div class="chip-grid">
+              <button type="button" class="filter-chip \${state.role==='ALL'?'active':''}" onclick="state.role='ALL';render()">All Roles</button>
+              <button type="button" class="filter-chip \${state.role==='professor'?'active':''}" onclick="state.role='professor';render()">Professors &amp; Faculty</button>
+            </div>
+          </div>
+          \` : ""}
           <div class="filter-group">
             <span class="filter-label">Degree / Role Level</span>
             <div class="chip-grid">
@@ -439,6 +453,7 @@ async function main() {
     window.resetFilters = function() {
       state.q = "";
       state.field = "ALL";
+      state.role = "ALL";
       state.subfield = "ALL";
       state.country = "ALL";
       state.degree = "ALL";
@@ -448,7 +463,7 @@ async function main() {
     function renderScientistsList(list) {
       return \`
         <div class="results-toolbar">
-          <div class="results-meta">Showing <strong>\${Math.min(48, list.length)}</strong> of <strong>\${list.length}</strong> matching scientists</div>
+          <div class="results-meta">Showing <strong>\${Math.min(60, list.length)}</strong> of <strong>\${list.length}</strong> matching scientists</div>
           <select class="select" style="width:auto" onchange="state.sort=this.value;render()">
             <option value="vacancies" \${state.sort==='vacancies'?'selected':''}>Most Open Vacancies</option>
             <option value="updated" \${state.sort==='updated'?'selected':''}>Recently Updated</option>
@@ -456,7 +471,9 @@ async function main() {
           </select>
         </div>
         <div class="cards-grid">
-          \${list.slice(0, 48).map((s) => \`
+          \${list.slice(0, 60).map((s) => {
+            const webpage = s.lab_url || s.homepage_url;
+            return \`
             <article class="card">
               <div class="card-top">
                 <div>
@@ -474,12 +491,14 @@ async function main() {
               <div class="card-footer">
                 <span class="monitor-status"><span class="status-dot"></span><span>Active</span></span>
                 <div class="card-links">
+                  \${webpage ? '<a href="' + esc(webpage) + '" target="_blank" rel="noopener noreferrer" class="inline-link">Webpage ↗</a>' : ''}
                   <button type="button" class="btn btn-sm \${isBookmarked('scientist', s.id) ? 'btn-primary' : 'btn-secondary'}" onclick="toggleBookmark('scientist', '\${esc(s.id)}')">\${isBookmarked('scientist', s.id) ? '★ Saved' : '☆ Save'}</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="openProfile('\${esc(s.id)}')">Profile\${s.open_vacancies_count ? ' (' + s.open_vacancies_count + ')' : ''}</button>
                 </div>
               </div>
             </article>
-          \`).join("")}
+          \`;
+          }).join("")}
         </div>
       \`;
     }

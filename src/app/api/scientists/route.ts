@@ -7,6 +7,7 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const q = sp.get("q") || undefined;
   const field = sp.get("field") || undefined;
+  const role = sp.get("role") || undefined;
   const country = sp.get("country") || undefined;
   const subfield = sp.get("subfield") || undefined;
   const degree = sp.get("degree") || undefined;
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
   const data = searchScientists({
     q,
     field,
+    role,
     country,
     subfield,
     degree,
