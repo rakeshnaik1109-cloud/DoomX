@@ -85,7 +85,14 @@ async function ScientistsDirectoryContent({
               </p>
             </div>
             <div className="card-links">
-              <Link href="/vacancies" className="btn btn-primary" id="hero-cta-vacancies">
+              <Link
+                href="/?field=Physics&country=IN&role=professor"
+                className="btn btn-primary"
+                id="hero-cta-india-physics"
+              >
+                🇮🇳 India Physics Faculty →
+              </Link>
+              <Link href="/vacancies" className="btn btn-secondary" id="hero-cta-vacancies">
                 Browse {stats.total_open_vacancies} Open Vacancies →
               </Link>
               <Link href="/watchlist" className="btn btn-secondary" id="hero-cta-watchlist">

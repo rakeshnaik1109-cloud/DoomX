@@ -333,7 +333,6 @@ export async function syncMultiFieldFromOpenSources(
           if (!inst) continue;
 
           const sciId = `orcid:${orcidId}`;
-          const profileUrl = inst.website_url || `https://orcid.org/${orcidId}`;
           upsertScientist.run(
             sciId,
             fullName,
@@ -346,26 +345,17 @@ export async function syncMultiFieldFromOpenSources(
             inst.country_code,
             inst.city,
             orcidId,
-            `https://orcid.org/${orcidId}`,
-            inst.website_url,
+            null,
+            null,
             `ORCID-verified researcher in ${spec.subfield} at ${inst.name.replace(/\.+$/, "")}.`,
             now,
             now,
-            crypto.createHash("sha1").update(profileUrl).digest("hex").slice(0, 16),
+            crypto.createHash("sha1").update(sciId).digest("hex").slice(0, 16),
             "orcid+ror",
             now,
             now
           );
           totalScientists++;
-
-          insertUpdate.run(
-            `upd_mf_${orcidId}`,
-            sciId,
-            profileUrl,
-            "profile_verified",
-            `Verified ${spec.field} affiliation at ${inst.name} (${inst.country}).`,
-            now
-          );
         }
       }
 
@@ -402,7 +392,6 @@ export async function syncMultiFieldFromOpenSources(
             .digest("hex")
             .slice(0, 12);
           const sciId = orcid ? `orcid:${orcid}` : `epmc:${slug}`;
-          const profileUrl = inst.website_url || `https://europepmc.org`;
 
           upsertScientist.run(
             sciId,
@@ -416,26 +405,17 @@ export async function syncMultiFieldFromOpenSources(
             inst.country_code,
             inst.city,
             orcid,
-            orcid ? `https://orcid.org/${orcid}` : profileUrl,
-            inst.website_url,
+            null,
+            null,
             `Published in ${spec.subfield}: "${(paper.title || "").slice(0, 130)}" at ${inst.name.replace(/\.+$/, "")}.`,
             now,
             now,
-            crypto.createHash("sha1").update(profileUrl).digest("hex").slice(0, 16),
+            crypto.createHash("sha1").update(sciId).digest("hex").slice(0, 16),
             "europepmc+ror",
             now,
             now
           );
           totalScientists++;
-
-          insertUpdate.run(
-            `upd_epmc_${slug}`,
-            sciId,
-            profileUrl,
-            "publication_sync",
-            `Synced ${spec.field} research activity at ${inst.name} (${inst.country}).`,
-            now
-          );
         }
       }
 

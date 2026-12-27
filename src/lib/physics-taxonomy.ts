@@ -131,6 +131,7 @@ export function mapInspireRanksToDegreeLevels(
 
 export function stripHtml(html: string): string {
   return html
+    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<[^>]+>/g, " ")
@@ -142,6 +143,25 @@ export function stripHtml(html: string): string {
     .replace(/&#39;/gi, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export function isDirectFacultyOrLabUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (/^https?:\/\/(?:www\.)?orcid\.org\//i.test(url)) return false;
+  if (/^https?:\/\/inspirehep\.net\/authors\//i.test(url)) return false;
+  if (/^https?:\/\/europepmc\.org\b/i.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/, "");
+    // Exclude bare university root domains unless they have a faculty/lab path or tilde/subdomain
+    if (!path && !parsed.search && !/^(web|home|labs?|groups?)\./i.test(parsed.hostname)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function countryCodeToFlag(code: string): string {

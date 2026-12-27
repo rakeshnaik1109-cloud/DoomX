@@ -38,7 +38,7 @@ async function main() {
         (SELECT COUNT(*) FROM vacancies v WHERE v.scientist_id = s.id AND v.status = 'open') AS open_vacancies_count,
         (SELECT GROUP_CONCAT(v.degree_level) FROM vacancies v WHERE v.scientist_id = s.id AND v.status = 'open') AS open_degrees
       FROM scientists s
-      ORDER BY open_vacancies_count DESC, s.last_webpage_update_at DESC, s.name ASC
+      ORDER BY open_vacancies_count DESC, CASE WHEN s.lab_url IS NOT NULL THEN 1 ELSE 0 END DESC, s.last_webpage_update_at DESC, s.name ASC
     `
     )
     .all<Record<string, unknown>>()
@@ -197,7 +197,8 @@ async function main() {
           </p>
         </div>
         <div class="card-links">
-          <button type="button" class="btn btn-primary" id="cta-vacancies">Browse Open Vacancies →</button>
+          <button type="button" class="btn btn-primary" id="cta-india-physics">🇮🇳 India Physics Faculty →</button>
+          <button type="button" class="btn btn-secondary" id="cta-vacancies">Browse Open Vacancies</button>
           <button type="button" class="btn btn-secondary" id="cta-watchlist">★ Watchlist</button>
         </div>
       </div>
@@ -242,6 +243,19 @@ async function main() {
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function isDirectLabUrl(url) {
+      if (!url || !/^https?:\\/\\//i.test(url)) return false;
+      if (/^https?:\\/\\/(?:www\\.)?orcid\\.org\\//i.test(url)) return false;
+      if (/^https?:\\/\\/inspirehep\\.net\\/authors\\//i.test(url)) return false;
+      if (/^https?:\\/\\/europepmc\\.org\\b/i.test(url)) return false;
+      try {
+        const u = new URL(url);
+        const p = u.pathname.replace(/\\/+$/, "");
+        if (!p && !u.search && !/^(web|home|labs?|groups?)\\./i.test(u.hostname)) return false;
+        return true;
+      } catch { return false; }
     }
 
     function flag(code) {
@@ -309,7 +323,8 @@ async function main() {
       if (!sci) return;
       const vacs = state.data.vacancies.filter((v) => v.scientist_id === id);
       const upds = state.data.updates.filter((u) => u.scientist_id === id);
-      const webpage = sci.lab_url || sci.homepage_url;
+      const rawUrl = sci.lab_url || sci.homepage_url;
+      const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
       const modal = document.getElementById("modal-root");
       modal.innerHTML = \`
         <div class="modal-backdrop" onclick="if(event.target===this) closeProfile()">
@@ -324,8 +339,9 @@ async function main() {
             </div>
             <div class="tags-row" style="margin-bottom:14px">
               \${sci.subfields.map((sf) => '<span class="tag">' + esc(sf) + '</span>').join("")}
+              \${sci.email ? '<a class="btn btn-secondary btn-sm" href="mailto:' + esc(sci.email) + '">✉ ' + esc(sci.email) + '</a>' : ""}
+              \${webpage ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(webpage) + '">Lab / Faculty Page ↗</a>' : ""}
               \${sci.orcid ? '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" href="https://orcid.org/' + esc(sci.orcid) + '">ORCID ↗</a>' : ""}
-              \${webpage ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="' + esc(webpage) + '">Official Webpage ↗</a>' : ""}
             </div>
             <p style="color:var(--text-secondary);margin-bottom:18px">\${esc(sci.research_summary || "")}</p>
             <h3 class="panel-title">Open Vacancies (\${vacs.length})</h3>
@@ -345,13 +361,13 @@ async function main() {
       const q = state.q.trim().toLowerCase();
       let list = state.data.scientists.filter((s) => {
         if (state.field !== "ALL" && s.primary_field !== state.field) return false;
-        if (state.role === "professor" && !/professor|principal investigator|faculty/i.test(s.title || "")) return false;
+        if (state.role === "professor" && !/professor|principal investigator|faculty|reader/i.test(s.title || "")) return false;
         if (state.country !== "ALL" && s.country_code !== state.country) return false;
         if (state.subfield !== "ALL" && !s.subfields.includes(state.subfield)) return false;
         if (state.degree === "OPEN_ANY" && !(s.open_vacancies_count > 0)) return false;
         if (state.degree !== "ALL" && state.degree !== "OPEN_ANY" && !s.open_degree_levels.includes(state.degree)) return false;
         if (q) {
-          const hay = (s.name + " " + (s.title || "") + " " + (s.institution_name || "") + " " + s.country + " " + s.primary_field + " " + s.subfields.join(" ") + " " + (s.research_summary || "")).toLowerCase();
+          const hay = (s.name + " " + (s.title || "") + " " + (s.institution_name || "") + " " + (s.city || "") + " " + s.country + " " + s.primary_field + " " + s.subfields.join(" ") + " " + (s.research_summary || "")).toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -408,7 +424,7 @@ async function main() {
           </div>
           <div class="filter-group">
             <label class="filter-label" for="search-box">Search</label>
-            <input id="search-box" class="input" type="search" placeholder="Name, CERN, ML, CRISPR..." value="\${esc(state.q)}" oninput="state.q=this.value;renderResultsOnly()" />
+            <input id="search-box" class="input" type="search" placeholder="Name, IISc, IIT, IISER, NISER..." value="\${esc(state.q)}" oninput="state.q=this.value;renderResultsOnly()" />
           </div>
           <div class="filter-group">
             <span class="filter-label">Academic Field</span>
@@ -472,13 +488,14 @@ async function main() {
         </div>
         <div class="cards-grid">
           \${list.slice(0, 60).map((s) => {
-            const webpage = s.lab_url || s.homepage_url;
+            const rawUrl = s.lab_url || s.homepage_url;
+            const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
             return \`
             <article class="card">
               <div class="card-top">
                 <div>
                   <a href="javascript:void(0)" onclick="openProfile('\${esc(s.id)}')" class="scientist-name">\${esc(s.name)}</a>
-                  <p class="scientist-role">\${esc(s.title)} · \${esc(s.institution_name || "Global")}</p>
+                  <p class="scientist-role">\${esc(s.title)} · \${esc(s.institution_name || "Global")}\${s.city ? ", " + esc(s.city) : ""}</p>
                 </div>
                 <span class="country-badge">\${flag(s.country_code)} \${esc(s.country_code)}</span>
               </div>
@@ -489,9 +506,11 @@ async function main() {
               </div>
               <p class="card-summary">\${esc(s.research_summary || "")}</p>
               <div class="card-footer">
-                <span class="monitor-status"><span class="status-dot"></span><span>Active</span></span>
                 <div class="card-links">
-                  \${webpage ? '<a href="' + esc(webpage) + '" target="_blank" rel="noopener noreferrer" class="inline-link">Webpage ↗</a>' : ''}
+                  \${webpage ? '<a href="' + esc(webpage) + '" target="_blank" rel="noopener noreferrer" class="inline-link">Lab / Faculty Page ↗</a>' : '<span class="monitor-status"><span class="status-dot"></span><span>Active</span></span>'}
+                  \${s.email ? '<a href="mailto:' + esc(s.email) + '" class="inline-link" title="' + esc(s.email) + '">✉ Email</a>' : ''}
+                </div>
+                <div class="card-links">
                   <button type="button" class="btn btn-sm \${isBookmarked('scientist', s.id) ? 'btn-primary' : 'btn-secondary'}" onclick="toggleBookmark('scientist', '\${esc(s.id)}')">\${isBookmarked('scientist', s.id) ? '★ Saved' : '☆ Save'}</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="openProfile('\${esc(s.id)}')">Profile\${s.open_vacancies_count ? ' (' + s.open_vacancies_count + ')' : ''}</button>
                 </div>
@@ -680,6 +699,15 @@ async function main() {
       btn.addEventListener("click", () => setTab(btn.dataset.tab));
     });
     document.getElementById("cta-vacancies").addEventListener("click", () => setTab("vacancies"));
+    document.getElementById("cta-india-physics").addEventListener("click", () => {
+      state.field = "Physics";
+      state.country = "IN";
+      state.role = "professor";
+      state.subfield = "ALL";
+      state.degree = "ALL";
+      state.hasVacancy = false;
+      setTab("scientists");
+    });
     document.getElementById("cta-watchlist").addEventListener("click", () => setTab("watchlist"));
 
     fetch("./data.json")

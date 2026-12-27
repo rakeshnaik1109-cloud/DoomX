@@ -290,7 +290,12 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       if (data?.metadata) {
         const meta = data.metadata;
         const addr = meta.addresses?.[0];
-        const name = meta.ICN?.[0] || meta.legacy_ICN || fallbackName;
+        const validIcn = meta.ICN?.find((n) => n && !/^obsolete$/i.test(n.trim()));
+        const validLegacy =
+          meta.legacy_ICN && !/^obsolete$/i.test(meta.legacy_ICN.trim())
+            ? meta.legacy_ICN
+            : null;
+        const name = validIcn || fallbackName || validLegacy || "Physics Institute";
         const fallback = inferCountryFromName(name, regions);
         const country = addr?.country || fallback.country;
         const code = (addr?.country_code || fallback.code).toUpperCase();
@@ -479,10 +484,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           am.email_addresses?.[0]?.value ||
           contact?.email ||
           null;
-        const homepageUrl =
-          am.urls?.[0]?.value ||
-          instResolved.website_url ||
-          `https://inspirehep.net/authors/${contactAuthorId}`;
+        const homepageUrl = am.urls?.[0]?.value || null;
         const authorSubfields = mapArxivCategoriesToSubfields(
           am.arxiv_categories || m.arxiv_categories || []
         );
@@ -506,14 +508,14 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           null,
           email,
           homepageUrl,
-          instResolved.website_url,
+          homepageUrl,
           `Research group active in ${authorSubfields.join(", ")} at ${instResolved.name.replace(/\.+$/, "")}.`,
           0,
           0,
           now,
           job.updated || now,
           "active",
-          crypto.createHash("sha1").update(homepageUrl).digest("hex").slice(0, 16),
+          crypto.createHash("sha1").update(homepageUrl || scientistId).digest("hex").slice(0, 16),
           "inspire-hep",
           aHit.created || now,
           now
@@ -535,10 +537,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           .digest("hex")
           .slice(0, 12);
         scientistId = `contact:${slug}`;
-        const homepageUrl =
-          m.urls?.[0]?.value ||
-          instResolved.website_url ||
-          `https://inspirehep.net/jobs/${job.id}`;
+        const announcementUrl = m.urls?.[0]?.value || null;
 
         upsertScientist.run(
           scientistId,
@@ -555,15 +554,15 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           null,
           null,
           contact?.email || null,
-          homepageUrl,
-          instResolved.website_url,
+          announcementUrl,
+          announcementUrl,
           `Supervising contact for ${primarySubfield} openings at ${instResolved.name}.`,
           0,
           0,
           now,
           job.updated || now,
           "active",
-          crypto.createHash("sha1").update(homepageUrl).digest("hex").slice(0, 16),
+          crypto.createHash("sha1").update(announcementUrl || scientistId).digest("hex").slice(0, 16),
           "inspire-hep",
           now,
           now
@@ -573,7 +572,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         insertUpdate.run(
           `upd_job_${job.id}`,
           scientistId,
-          homepageUrl,
+          announcementUrl || `https://inspirehep.net/jobs/${job.id}`,
           "vacancy_detected",
           `Open ${degreeLevels.join("/")} position listed: ${m.position || "Research Position"}`,
           job.updated || now
@@ -675,10 +674,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         m.email_addresses?.find((e) => e.current)?.value ||
         m.email_addresses?.[0]?.value ||
         null;
-      const homepageUrl =
-        m.urls?.[0]?.value ||
-        instResolved.website_url ||
-        `https://inspirehep.net/authors/${hit.id}`;
+      const homepageUrl = m.urls?.[0]?.value || null;
       const scientistId = `inspire:${hit.id}`;
 
       upsertScientist.run(
@@ -697,31 +693,33 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         null,
         email,
         homepageUrl,
-        instResolved.website_url,
+        homepageUrl,
         `Active researcher in ${subfields.join(", ")} affiliated with ${instResolved.name}.`,
         0,
         0,
         now,
         hit.updated || now,
         "active",
-        crypto.createHash("sha1").update(homepageUrl).digest("hex").slice(0, 16),
+        crypto.createHash("sha1").update(homepageUrl || scientistId).digest("hex").slice(0, 16),
         "inspire-hep",
         hit.created || now,
         now
       );
       scientistsAdded++;
 
-      insertUpdate.run(
-        `upd_prof_${hit.id}`,
-        scientistId,
-        homepageUrl,
-        "profile_verified",
-        `Verified affiliation at ${instResolved.name} (${instResolved.country}) & research tracks.`,
-        hit.updated || now
-      );
+      if (homepageUrl) {
+        insertUpdate.run(
+          `upd_prof_${hit.id}`,
+          scientistId,
+          homepageUrl,
+          "profile_verified",
+          `Verified affiliation at ${instResolved.name} (${instResolved.country}) & research tracks.`,
+          hit.updated || now
+        );
+      }
     }
 
-    // 3. Enrich with ORCID global Physics researchers (Photonics, Biophysics, Condensed Matter, Quantum)
+    // 3. Enrich with ORCID global Physics researchers (ORCID kept in orcid column only)
     const orcidTopics = [
       { q: "quantum optics", subfield: "Optics, Photonics & Lasers" },
       { q: "condensed matter physics", subfield: "Condensed Matter & Materials" },
@@ -756,7 +754,6 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
 
         const instResolved = await resolveInspireInstitution(null, instName);
         const scientistId = `orcid:${orcidId}`;
-        const homepageUrl = `https://orcid.org/${orcidId}`;
 
         upsertScientist.run(
           scientistId,
@@ -773,7 +770,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           null,
           null,
           null,
-          homepageUrl,
+          null,
           null,
           `ORCID-verified researcher in ${topic.subfield} at ${instResolved.name}.`,
           0,
@@ -781,7 +778,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           now,
           now,
           "active",
-          crypto.createHash("sha1").update(homepageUrl).digest("hex").slice(0, 16),
+          crypto.createHash("sha1").update(scientistId).digest("hex").slice(0, 16),
           "orcid",
           now,
           now
@@ -789,6 +786,11 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         scientistsAdded++;
       }
     }
+
+    // 4. Ingest Indian Physics faculty & lab webpages (IISc, IITs, IISERs, NISER, NITs, RRI)
+    const { syncIndianPhysicsFaculty } = await import("./india-physics");
+    const indiaRes = await syncIndianPhysicsFaculty();
+    scientistsAdded += indiaRes.professorsAdded;
 
     db.prepare(
       `UPDATE sync_runs SET status = ?, scientists_added = ?, vacancies_added = ?, institutions_added = ?, finished_at = ? WHERE id = ?`
@@ -805,7 +807,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       scientistsAdded,
       vacanciesAdded,
       institutionsAdded,
-      source: "inspire-hep+orcid",
+      source: "inspire-hep+orcid+india-dept-directory",
     };
   } catch (err) {
     db.prepare(

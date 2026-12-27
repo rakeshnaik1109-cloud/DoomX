@@ -92,7 +92,7 @@ export function getDirectoryStats(): DirectoryStats {
     .get<{ c: number }>()?.c ?? 0;
   const profCount = db
     .prepare(
-      `SELECT COUNT(*) AS c FROM scientists WHERE title LIKE '%Professor%' OR title LIKE '%Principal Investigator%' OR title LIKE '%Faculty%'`
+      `SELECT COUNT(*) AS c FROM scientists WHERE title LIKE '%Professor%' OR title LIKE '%Principal Investigator%' OR title LIKE '%Faculty%' OR title LIKE '%Reader%'`
     )
     .get<{ c: number }>()?.c ?? 0;
   const iCount = db
@@ -181,7 +181,7 @@ export function searchScientists(params: ScientistFilterParams = {}) {
 
   if (params.role === "professor") {
     whereClauses.push(
-      `(s.title LIKE '%Professor%' OR s.title LIKE '%Principal Investigator%' OR s.title LIKE '%Faculty%')`
+      `(s.title LIKE '%Professor%' OR s.title LIKE '%Principal Investigator%' OR s.title LIKE '%Faculty%' OR s.title LIKE '%Reader%')`
     );
   }
 
@@ -208,7 +208,7 @@ export function searchScientists(params: ScientistFilterParams = {}) {
 
   const whereSql = whereClauses.join(" AND ");
 
-  let orderSql = `open_vacancies_count DESC, s.last_webpage_update_at DESC, s.name ASC`;
+  let orderSql = `open_vacancies_count DESC, CASE WHEN s.lab_url IS NOT NULL THEN 1 ELSE 0 END DESC, s.last_webpage_update_at DESC, s.name ASC`;
   if (params.sort === "updated") {
     orderSql = `s.last_webpage_update_at DESC, open_vacancies_count DESC`;
   } else if (params.sort === "name") {

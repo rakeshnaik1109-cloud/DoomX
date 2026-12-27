@@ -7,7 +7,7 @@ import { BookmarkButton } from "@/components/BookmarkButton";
 import { ClaimProfileDrawer } from "@/components/ClaimProfileDrawer";
 import { CrawlTriggerButton } from "@/components/CrawlTriggerButton";
 import { ensureSeeded } from "@/lib/ingest/physics";
-import { countryCodeToFlag } from "@/lib/physics-taxonomy";
+import { countryCodeToFlag, isDirectFacultyOrLabUrl } from "@/lib/physics-taxonomy";
 import { getScientistById, getWatchlistData } from "@/lib/queries";
 
 interface PageProps {
@@ -79,14 +79,25 @@ async function ScientistProfileContent({ params }: PageProps) {
                 itemId={scientist.id}
                 initialSaved={bookmarkedIds.has(`scientist:${scientist.id}`)}
               />
-              {scientist.homepage_url && (
+              {(() => {
+                const directUrl = scientist.lab_url || scientist.homepage_url;
+                return isDirectFacultyOrLabUrl(directUrl) && directUrl ? (
+                  <a
+                    href={directUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary"
+                  >
+                    Lab / Faculty Page ↗
+                  </a>
+                ) : null;
+              })()}
+              {scientist.email && (
                 <a
-                  href={scientist.homepage_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-primary"
+                  href={`mailto:${scientist.email}`}
+                  className="btn btn-secondary"
                 >
-                  Official Webpage ↗
+                  ✉ {scientist.email}
                 </a>
               )}
               {scientist.orcid && (

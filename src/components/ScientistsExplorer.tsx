@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { countryCodeToFlag } from "@/lib/physics-taxonomy";
+import { countryCodeToFlag, isDirectFacultyOrLabUrl } from "@/lib/physics-taxonomy";
 import type { FacetItem, Scientist } from "@/lib/types";
 import { BookmarkButton } from "./BookmarkButton";
 
@@ -377,7 +377,10 @@ export function ScientistsExplorer({
         ) : (
           <div className="cards-grid">
             {data.scientists.map((sci) => {
-              const webpageUrl = sci.lab_url || sci.homepage_url;
+              const candidateUrl = sci.lab_url || sci.homepage_url;
+              const webpageUrl = isDirectFacultyOrLabUrl(candidateUrl)
+                ? candidateUrl
+                : null;
               return (
                 <article key={sci.id} className="card">
                   <div className="card-top">
@@ -390,6 +393,7 @@ export function ScientistsExplorer({
                       </Link>
                       <p className="scientist-role">
                         {sci.title} · {sci.institution_name || "Independent / Global"}
+                        {sci.city ? `, ${sci.city}` : ""}
                       </p>
                     </div>
                     <span className="country-badge" title={sci.country}>
@@ -432,13 +436,8 @@ export function ScientistsExplorer({
                   </p>
 
                   <div className="card-footer">
-                    <span className="monitor-status">
-                      <span className="status-dot" />
-                      <span>{formatRelativeDate(sci.last_webpage_update_at)}</span>
-                    </span>
-
                     <div className="card-links">
-                      {webpageUrl && (
+                      {webpageUrl ? (
                         <a
                           href={webpageUrl}
                           target="_blank"
@@ -446,9 +445,26 @@ export function ScientistsExplorer({
                           className="inline-link"
                           title={webpageUrl}
                         >
-                          Webpage ↗
+                          Lab / Faculty Page ↗
+                        </a>
+                      ) : (
+                        <span className="monitor-status">
+                          <span className="status-dot" />
+                          <span>{formatRelativeDate(sci.last_webpage_update_at)}</span>
+                        </span>
+                      )}
+                      {sci.email && (
+                        <a
+                          href={`mailto:${sci.email}`}
+                          className="inline-link"
+                          title={sci.email}
+                        >
+                          ✉ Email
                         </a>
                       )}
+                    </div>
+
+                    <div className="card-links">
                       <BookmarkButton
                         itemType="scientist"
                         itemId={sci.id}
