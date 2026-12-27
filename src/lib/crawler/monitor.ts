@@ -557,3 +557,218 @@ export async function crawlScientistWebpages(options: {
     outcomes,
   };
 }
+
+export async function crawlLabVacanciesBatch(options: {
+  countryCode?: string;
+  limit?: number;
+  concurrency?: number;
+} = {}): Promise<{
+  scanned: number;
+  reachable: number;
+  vacanciesFound: number;
+  professorsHiring: number;
+}> {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const limit = Math.min(200, Math.max(10, options.limit ?? 90));
+  const concurrency = Math.min(12, Math.max(2, options.concurrency ?? 8));
+  const whereCountry = options.countryCode ? "AND country_code = ?" : "";
+
+  const rows = db
+    .prepare(
+      `
+      SELECT id, name, primary_field, subfields, institution_id, institution_name,
+             country, country_code, city, email, homepage_url, lab_url
+      FROM scientists
+      WHERE lab_url IS NOT NULL
+        AND lab_url NOT LIKE '%orcid.org%'
+        AND lab_url NOT LIKE '%inspirehep.net%'
+        AND lab_url NOT LIKE '%#%'
+        ${whereCountry}
+      ORDER BY
+        CASE
+          WHEN lab_url LIKE '%~%' THEN 0
+          WHEN lab_url LIKE '%sites.google.com%' OR lab_url LIKE '%github.io%' OR lab_url LIKE '%wixsite.com%' THEN 1
+          WHEN lab_url LIKE 'https://home.%' OR lab_url LIKE 'https://web.%' OR lab_url LIKE 'http://web.%' THEN 2
+          WHEN lab_url LIKE '%lab%' OR lab_url LIKE '%group%' THEN 3
+          ELSE 4
+        END,
+        CASE WHEN email IS NOT NULL THEN 0 ELSE 1 END,
+        last_crawled_at ASC
+      LIMIT ?
+    `
+    )
+    .all<TargetScientistRow & { primary_field: string }>(
+      ...(options.countryCode ? [options.countryCode, limit] : [limit])
+    );
+
+  const insertVacancy = db.prepare(`
+    INSERT OR IGNORE INTO vacancies (
+      id, scientist_id, scientist_name, institution_id, institution_name,
+      title, degree_level, field, subfield, country, country_code, city,
+      description, funding_info, deadline, apply_url, source_url,
+      contact_email, status, source, detected_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'lab-crawler', ?, ?)
+  `);
+
+  const insertUpdate = db.prepare(`
+    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
+    VALUES (?, ?, ?, 'vacancy_detected', ?, ?)
+  `);
+
+  let reachable = 0;
+  let vacanciesFound = 0;
+  let professorsHiring = 0;
+  let idx = 0;
+
+  async function worker() {
+    while (idx < rows.length) {
+      const sci = rows[idx++];
+      const url = sci.lab_url;
+      if (!url || !isCrawlableLabUrl(url)) continue;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5500);
+      let html: string | null = null;
+      let finalUrl = url;
+      try {
+        const res = await fetch(url, {
+          signal: controller.signal,
+          redirect: "follow",
+          headers: {
+            "User-Agent": "DoomX-Academia-Monitor/0.2 (+https://github.com/rakeshnaik1109-cloud/DoomX)",
+            Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+          },
+        });
+        if (!res.ok) continue;
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("html")) continue;
+        finalUrl = res.url || url;
+        html = (await res.text()).slice(0, 220000);
+      } catch {
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!html) continue;
+      reachable++;
+
+      let fallbackSubfield = "Condensed Matter & Materials";
+      try {
+        const parsedSf = JSON.parse(sci.subfields || "[]") as string[];
+        if (parsedSf[0]) fallbackSubfield = parsedSf[0];
+      } catch {
+        // keep default
+      }
+
+      const parsed = extractHtmlMetadataAndText(html, finalUrl);
+      let detected = extractVacanciesFromText(
+        parsed.text,
+        finalUrl,
+        fallbackSubfield
+      );
+
+      // If no opening on homepage, peek at top 1 recruitment subpage under the SAME faculty path
+      if (detected.length === 0 && parsed.candidateLinks.length > 0) {
+        let basePathPrefix = "/";
+        try {
+          const b = new URL(finalUrl);
+          const tilde = b.pathname.match(/^(\/~[^/]+\/)/);
+          basePathPrefix = tilde ? tilde[1] : b.pathname.replace(/[^/]*$/, "");
+        } catch {
+          basePathPrefix = "/";
+        }
+        const joinLink = parsed.candidateLinks.find((l) => {
+          try {
+            const p = new URL(l);
+            return (
+              p.pathname.startsWith(basePathPrefix) &&
+              /(position|opening|vacanc|join|opportunit|recruit|phd|postdoc)/i.test(l)
+            );
+          } catch {
+            return false;
+          }
+        });
+        if (joinLink) {
+          const c2 = new AbortController();
+          const t2 = setTimeout(() => c2.abort(), 4500);
+          try {
+            const r2 = await fetch(joinLink, {
+              signal: c2.signal,
+              headers: {
+                "User-Agent": "DoomX-Academia-Monitor/0.2",
+                Accept: "text/html,*/*;q=0.8",
+              },
+            });
+            if (r2.ok && (r2.headers.get("content-type") || "").includes("html")) {
+              const subHtml = (await r2.text()).slice(0, 180000);
+              const subParsed = extractHtmlMetadataAndText(subHtml, joinLink);
+              detected = extractVacanciesFromText(
+                subParsed.text,
+                joinLink,
+                fallbackSubfield
+              );
+            }
+          } catch {
+            // ignore subpage error
+          } finally {
+            clearTimeout(t2);
+          }
+        }
+      }
+
+      if (detected.length > 0) {
+        professorsHiring++;
+        for (const vac of detected.slice(0, 2)) {
+          const vacId = `lab:${crypto
+            .createHash("sha1")
+            .update(`${sci.id}:${vac.degree_level}:${vac.title.toLowerCase().slice(0, 40)}`)
+            .digest("hex")
+            .slice(0, 14)}`;
+          const res = insertVacancy.run(
+            vacId,
+            sci.id,
+            sci.name,
+            sci.institution_id,
+            sci.institution_name,
+            vac.title,
+            vac.degree_level,
+            sci.primary_field || "Physics",
+            vac.subfield,
+            sci.country,
+            sci.country_code,
+            sci.city,
+            vac.description,
+            vac.funding_info,
+            vac.deadline,
+            vac.source_url,
+            vac.source_url,
+            sci.email,
+            now,
+            now
+          );
+          if (res.changes > 0) {
+            vacanciesFound++;
+            insertUpdate.run(
+              `upd_vac_${vacId.slice(4)}`,
+              sci.id,
+              vac.source_url,
+              `Detected ${vac.degree_level} opening on ${sci.name}'s lab page: ${vac.title.slice(0, 110)}`,
+              now
+            );
+          }
+        }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  return {
+    scanned: rows.length,
+    reachable,
+    vacanciesFound,
+    professorsHiring,
+  };
+}

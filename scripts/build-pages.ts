@@ -230,9 +230,13 @@ async function main() {
       role: "ALL",
       subfield: "ALL",
       country: "ALL",
+      institute: "ALL",
       degree: "ALL",
       sort: "vacancies",
+      visibleCount: 60,
       selectedCountry: null,
+      draftIntent: "PhD",
+      draftSciId: null,
       bookmarks: JSON.parse(localStorage.getItem("doomx_bookmarks") || "[]"),
       alerts: JSON.parse(localStorage.getItem("doomx_alerts") || "[]")
     };
@@ -307,24 +311,85 @@ async function main() {
     window.setField = function(f) {
       state.field = f;
       state.subfield = "ALL";
+      state.visibleCount = 60;
       render();
+    };
+
+    window.setInstitute = function(inst) {
+      state.institute = inst;
+      state.visibleCount = 60;
+      render();
+    };
+
+    window.loadMoreScientists = function() {
+      state.visibleCount += 60;
+      renderResultsOnly();
     };
 
     window.setTab = function(t) {
       state.tab = t;
+      state.visibleCount = 60;
       document.querySelectorAll(".nav-link").forEach((el) => {
         el.classList.toggle("active", el.dataset.tab === t);
       });
       render();
     };
 
+    function buildColdEmailDraft(sci, intent) {
+      const topic = (sci.research_summary || "")
+        .replace(/^.*?(?:Research|Focus):\\s*/i, "")
+        .split(/[.;]/)[0]
+        .trim()
+        .slice(0, 90) || (sci.subfields[0] || sci.primary_field);
+      const inst = sci.institution_name || "your institution";
+      const subjectMap = {
+        PhD: "Prospective PhD Student Inquiry - " + topic + " (" + inst + ")",
+        PostDoc: "Postdoctoral Research Inquiry - " + topic,
+        Master: "Master's Thesis / Project Inquiry - " + topic,
+        JRF: "Application / Inquiry for JRF or Project Associate - " + topic,
+        Internship: "Research Internship Inquiry - " + topic
+      };
+      const roleMap = {
+        PhD: "I am writing to express my strong interest in joining your research group at " + inst + " as a PhD student.",
+        PostDoc: "I am writing to inquire about potential postdoctoral opportunities in your research group at " + inst + ".",
+        Master: "I am writing to ask whether you are accepting Master's / thesis students in your group at " + inst + ".",
+        JRF: "I am writing to inquire about open JRF / Project Associate positions in your group at " + inst + ".",
+        Internship: "I am writing to ask whether you have research internship openings in your group at " + inst + "."
+      };
+      const subject = subjectMap[intent] || subjectMap.PhD;
+      const body = "Dear Prof. " + sci.name + ",\\n\\n" + (roleMap[intent] || roleMap.PhD) + "\\n\\nI reviewed your research in " + sci.primary_field + ", especially " + topic + ", which aligns closely with my background.\\n\\n[Briefly add your degree, university, key skills/tools, and 1 relevant project or paper.]\\n\\nI have attached my CV for your consideration. Could you let me know if openings are available for the upcoming cycle?\\n\\nSincerely,\\n[Your Name]\\n[University / Program]";
+      return { subject, body };
+    }
+
+    window.setDraftIntent = function(intent) {
+      state.draftIntent = intent;
+      if (state.draftSciId) window.openProfile(state.draftSciId);
+    };
+
+    window.copyDraftText = function(textId, btnId, label) {
+      const el = document.getElementById(textId);
+      const btn = document.getElementById(btnId);
+      if (!el) return;
+      navigator.clipboard.writeText(el.value || el.textContent || "").then(() => {
+        if (btn) {
+          btn.textContent = "✓ Copied";
+          setTimeout(() => { btn.textContent = label; }, 1600);
+        }
+      });
+    };
+
     window.openProfile = function(id) {
       const sci = state.data.scientists.find((s) => s.id === id);
       if (!sci) return;
+      state.draftSciId = id;
       const vacs = state.data.vacancies.filter((v) => v.scientist_id === id);
       const upds = state.data.updates.filter((u) => u.scientist_id === id);
       const rawUrl = sci.lab_url || sci.homepage_url;
       const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
+      const draft = buildColdEmailDraft(sci, state.draftIntent || "PhD");
+      const mailtoHref = sci.email
+        ? "mailto:" + encodeURIComponent(sci.email) + "?subject=" + encodeURIComponent(draft.subject) + "&body=" + encodeURIComponent(draft.body)
+        : null;
       const modal = document.getElementById("modal-root");
       modal.innerHTML = \`
         <div class="modal-backdrop" onclick="if(event.target===this) closeProfile()">
@@ -346,7 +411,19 @@ async function main() {
             <p style="color:var(--text-secondary);margin-bottom:18px">\${esc(sci.research_summary || "")}</p>
             <h3 class="panel-title">Open Vacancies (\${vacs.length})</h3>
             \${vacs.length === 0 ? '<p class="mono-meta" style="margin-bottom:16px">No open positions listed currently; webpage remains monitored.</p>' : vacs.map((v) => '<div class="timeline-item" style="margin-bottom:10px"><div class="timeline-head"><span class="degree-badge degree-' + esc(v.degree_level.split(" ")[0]) + '">' + esc(v.degree_level) + '</span>' + (v.deadline ? '<span class="mono-meta">Deadline: ' + esc(v.deadline) + '</span>' : '') + '</div><strong>' + esc(v.title) + '</strong><p style="font-size:0.85rem;color:var(--text-secondary);margin:6px 0">' + esc(v.description.slice(0, 260)) + '</p>' + (v.apply_url ? '<a target="_blank" rel="noopener noreferrer" class="inline-link" href="' + esc(v.apply_url) + '">Apply / Announcement ↗</a>' : '') + '</div>').join("")}
-            <h3 class="panel-title" style="margin-top:18px">Webpage Update Log (\${upds.length})</h3>
+            <h3 class="panel-title" style="margin-top:18px">Approach Professor · Cold-Email Draft</h3>
+            <div class="chip-grid" style="margin-bottom:10px">
+              \${["PhD", "PostDoc", "Master", "JRF", "Internship"].map((k) => '<button type="button" class="filter-chip ' + ((state.draftIntent || "PhD") === k ? 'active' : '') + '" onclick="setDraftIntent(\\'' + k + '\\')">' + k + '</button>').join("")}
+            </div>
+            <div class="mono-meta" style="margin-bottom:4px">Subject:</div>
+            <input id="modal-draft-subject" class="input" readonly value="\${esc(draft.subject)}" style="font-size:0.83rem;margin-bottom:8px" />
+            <textarea id="modal-draft-body" class="input" rows="6" readonly style="font-size:0.82rem;line-height:1.45;margin-bottom:8px;font-family:inherit">\${esc(draft.body)}</textarea>
+            <div class="card-links" style="margin-bottom:18px">
+              \${mailtoHref ? '<a class="btn btn-primary btn-sm" href="' + esc(mailtoHref) + '">✉ Open in Mail App</a>' : ''}
+              <button id="copy-body-btn" type="button" class="btn btn-secondary btn-sm" onclick="copyDraftText('modal-draft-body','copy-body-btn','Copy Draft')">Copy Draft</button>
+              <button id="copy-subj-btn" type="button" class="btn btn-secondary btn-sm" onclick="copyDraftText('modal-draft-subject','copy-subj-btn','Copy Subject')">Copy Subject</button>
+            </div>
+            <h3 class="panel-title">Webpage Update Log (\${upds.length})</h3>
             \${upds.slice(0, 5).map((u) => '<div class="timeline-item" style="margin-bottom:8px"><div class="timeline-head"><span class="update-type">' + esc(u.update_type.replace("_", " ")) + '</span><span class="mono-meta">' + esc(u.detected_at.slice(0, 10)) + '</span></div><div style="font-size:0.84rem;color:var(--text-secondary)">' + esc(u.summary) + '</div></div>').join("") || '<p class="mono-meta">Profile verified.</p>'}
           </div>
         </div>
@@ -363,6 +440,7 @@ async function main() {
         if (state.field !== "ALL" && s.primary_field !== state.field) return false;
         if (state.role === "professor" && !/professor|principal investigator|faculty|reader/i.test(s.title || "")) return false;
         if (state.country !== "ALL" && s.country_code !== state.country) return false;
+        if (state.institute !== "ALL" && s.institution_name !== state.institute) return false;
         if (state.subfield !== "ALL" && !s.subfields.includes(state.subfield)) return false;
         if (state.degree === "OPEN_ANY" && !(s.open_vacancies_count > 0)) return false;
         if (state.degree !== "ALL" && state.degree !== "OPEN_ANY" && !s.open_degree_levels.includes(state.degree)) return false;
@@ -400,6 +478,7 @@ async function main() {
       const fieldCounts = {};
       const subfieldCounts = {};
       const countryCounts = {};
+      const instCounts = {};
       const pool = mode === "scientists" ? state.data.scientists : state.data.vacancies;
       for (const item of pool) {
         const f = mode === "scientists" ? item.primary_field : item.field;
@@ -407,6 +486,9 @@ async function main() {
         if (state.field === "ALL" || f === state.field) {
           if (item.country_code && item.country_code !== "UN") {
             countryCounts[item.country_code] = { label: item.country, count: (countryCounts[item.country_code]?.count || 0) + 1 };
+          }
+          if (mode === "scientists" && (state.country === "ALL" || item.country_code === state.country) && item.institution_name) {
+            instCounts[item.institution_name] = (instCounts[item.institution_name] || 0) + 1;
           }
           const sfs = mode === "scientists" ? item.subfields : [item.subfield];
           for (const sf of sfs) subfieldCounts[sf] = (subfieldCounts[sf] || 0) + 1;
@@ -424,7 +506,7 @@ async function main() {
           </div>
           <div class="filter-group">
             <label class="filter-label" for="search-box">Search</label>
-            <input id="search-box" class="input" type="search" placeholder="Name, IISc, IIT, IISER, NISER..." value="\${esc(state.q)}" oninput="state.q=this.value;renderResultsOnly()" />
+            <input id="search-box" class="input" type="search" placeholder="Name, IISc, IIT, Stanford, Cambridge..." value="\${esc(state.q)}" oninput="state.q=this.value;state.visibleCount=60;renderResultsOnly()" />
           </div>
           <div class="filter-group">
             <span class="filter-label">Academic Field</span>
@@ -437,29 +519,38 @@ async function main() {
           <div class="filter-group">
             <span class="filter-label">Academic Role</span>
             <div class="chip-grid">
-              <button type="button" class="filter-chip \${state.role==='ALL'?'active':''}" onclick="state.role='ALL';render()">All Roles</button>
-              <button type="button" class="filter-chip \${state.role==='professor'?'active':''}" onclick="state.role='professor';render()">Professors &amp; Faculty</button>
+              <button type="button" class="filter-chip \${state.role==='ALL'?'active':''}" onclick="state.role='ALL';state.visibleCount=60;render()">All Roles</button>
+              <button type="button" class="filter-chip \${state.role==='professor'?'active':''}" onclick="state.role='professor';state.visibleCount=60;render()">Professors &amp; Faculty</button>
             </div>
           </div>
           \` : ""}
           <div class="filter-group">
             <span class="filter-label">Degree / Role Level</span>
             <div class="chip-grid">
-              \${degreeChips.map(([v, l]) => '<button type="button" class="filter-chip ' + (state.degree===v?'active':'') + '" onclick="state.degree=\\'' + v + '\\';render()">' + l + '</button>').join("")}
-            </div>
-          </div>
-          <div class="filter-group">
-            <span class="filter-label">Subfield</span>
-            <div class="facet-scroll">
-              <button type="button" class="facet-item \${state.subfield==='ALL'?'active':''}" onclick="state.subfield='ALL';render()"><span class="facet-name">All Subfields</span></button>
-              \${Object.entries(subfieldCounts).sort((a,b)=>b[1]-a[1]).map(([k,c]) => '<button type="button" class="facet-item ' + (state.subfield===k?'active':'') + '" onclick="state.subfield=\\'' + esc(k) + '\\';render()"><span class="facet-name">' + esc(k) + '</span><span class="facet-count">' + c + '</span></button>').join("")}
+              \${degreeChips.map(([v, l]) => '<button type="button" class="filter-chip ' + (state.degree===v?'active':'') + '" onclick="state.degree=\\'' + v + '\\';state.visibleCount=60;render()">' + l + '</button>').join("")}
             </div>
           </div>
           <div class="filter-group">
             <span class="filter-label">Country</span>
             <div class="facet-scroll">
-              <button type="button" class="facet-item \${state.country==='ALL'?'active':''}" onclick="state.country='ALL';render()"><span class="facet-name">🌐 All Countries</span></button>
-              \${Object.entries(countryCounts).sort((a,b)=>b[1].count-a[1].count).map(([code, obj]) => '<button type="button" class="facet-item ' + (state.country===code?'active':'') + '" onclick="state.country=\\'' + code + '\\';render()"><span class="facet-name">' + flag(code) + ' ' + esc(obj.label) + '</span><span class="facet-count">' + obj.count + '</span></button>').join("")}
+              <button type="button" class="facet-item \${state.country==='ALL'?'active':''}" onclick="state.country='ALL';state.institute='ALL';state.visibleCount=60;render()"><span class="facet-name">🌐 All Countries</span></button>
+              \${Object.entries(countryCounts).sort((a,b)=>b[1].count-a[1].count).map(([code, obj]) => '<button type="button" class="facet-item ' + (state.country===code?'active':'') + '" onclick="state.country=\\'' + code + '\\';state.institute=\\'ALL\\';state.visibleCount=60;render()"><span class="facet-name">' + flag(code) + ' ' + esc(obj.label) + '</span><span class="facet-count">' + obj.count + '</span></button>').join("")}
+            </div>
+          </div>
+          \${mode === "scientists" ? \`
+          <div class="filter-group">
+            <span class="filter-label">University / Institute</span>
+            <div class="facet-scroll">
+              <button type="button" class="facet-item \${state.institute==='ALL'?'active':''}" onclick="setInstitute('ALL')"><span class="facet-name">All Institutes</span></button>
+              \${Object.entries(instCounts).sort((a,b)=>b[1]-a[1]).slice(0, 35).map(([name, c]) => '<button type="button" class="facet-item ' + (state.institute===name?'active':'') + '" onclick="setInstitute(\\'' + esc(name).replace(/'/g, "\\\\'") + '\\')"><span class="facet-name">' + esc(name) + '</span><span class="facet-count">' + c + '</span></button>').join("")}
+            </div>
+          </div>
+          \` : ""}
+          <div class="filter-group">
+            <span class="filter-label">Subfield</span>
+            <div class="facet-scroll">
+              <button type="button" class="facet-item \${state.subfield==='ALL'?'active':''}" onclick="state.subfield='ALL';state.visibleCount=60;render()"><span class="facet-name">All Subfields</span></button>
+              \${Object.entries(subfieldCounts).sort((a,b)=>b[1]-a[1]).map(([k,c]) => '<button type="button" class="facet-item ' + (state.subfield===k?'active':'') + '" onclick="state.subfield=\\'' + esc(k) + '\\';state.visibleCount=60;render()"><span class="facet-name">' + esc(k) + '</span><span class="facet-count">' + c + '</span></button>').join("")}
             </div>
           </div>
         </aside>
@@ -472,14 +563,22 @@ async function main() {
       state.role = "ALL";
       state.subfield = "ALL";
       state.country = "ALL";
+      state.institute = "ALL";
       state.degree = "ALL";
+      state.visibleCount = 60;
       render();
     };
 
     function renderScientistsList(list) {
+      const shown = Math.min(state.visibleCount, list.length);
+      const topInsts = Object.entries(list.reduce((acc, s) => {
+        if (s.institution_name) acc[s.institution_name] = (acc[s.institution_name] || 0) + 1;
+        return acc;
+      }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
       return \`
+        \${topInsts.length > 1 ? '<div class="chip-grid" style="margin-bottom:12px"><button type="button" class="filter-chip ' + (state.institute === "ALL" ? "active" : "") + '" onclick="setInstitute(\\'ALL\\')">All (' + list.length + ')</button>' + topInsts.map(([n, c]) => '<button type="button" class="filter-chip ' + (state.institute === n ? "active" : "") + '" onclick="setInstitute(\\'' + esc(n).replace(/'/g, "\\\\'") + '\\')">' + esc(n) + ' (' + c + ')</button>').join("") + '</div>' : ''}
         <div class="results-toolbar">
-          <div class="results-meta">Showing <strong>\${Math.min(60, list.length)}</strong> of <strong>\${list.length}</strong> matching scientists</div>
+          <div class="results-meta">Showing <strong>\${shown}</strong> of <strong>\${list.length}</strong> matching scientists</div>
           <select class="select" style="width:auto" onchange="state.sort=this.value;render()">
             <option value="vacancies" \${state.sort==='vacancies'?'selected':''}>Most Open Vacancies</option>
             <option value="updated" \${state.sort==='updated'?'selected':''}>Recently Updated</option>
@@ -487,7 +586,7 @@ async function main() {
           </select>
         </div>
         <div class="cards-grid">
-          \${list.slice(0, 60).map((s) => {
+          \${list.slice(0, shown).map((s) => {
             const rawUrl = s.lab_url || s.homepage_url;
             const webpage = isDirectLabUrl(rawUrl) ? rawUrl : null;
             return \`
@@ -519,6 +618,7 @@ async function main() {
           \`;
           }).join("")}
         </div>
+        \${shown < list.length ? '<div style="display:flex;justify-content:center;gap:12px;margin-top:20px;flex-wrap:wrap"><button type="button" class="btn btn-primary" onclick="loadMoreScientists()">Load More (' + Math.min(60, list.length - shown) + ' more of ' + (list.length - shown) + ' remaining)</button><button type="button" class="btn btn-secondary" onclick="state.visibleCount=' + list.length + ';renderResultsOnly()">Show All ' + list.length + '</button></div>' : ''}
       \`;
     }
 

@@ -34,10 +34,10 @@ const SUBPAGE_KEYWORDS = [
 ];
 
 const HIRING_SIGNAL_REGEX =
-  /\b(open position|openings|vacanc(?:y|ies)|we are hiring|we are looking for|looking for a|seeking a|applications are invited|apply now|apply by|fellowship available|funded phd|funded postdoc|join our group|join the group|thesis topic|master(?:'s)? thesis|phd position|postdoc(?:toral)? position|postdoc(?:toral)? fellowship)\b/i;
+  /\b(open position|openings|vacanc(?:y|ies)|we are hiring|we are looking for|looking for a|seeking a|applications are invited|invite applications|prospective students|apply now|apply by|fellowship available|funded phd|funded postdoc|join our group|join the group|join my group|available for motivated|interested candidates|email your cv|send your cv|thesis topic|master(?:'s)? thesis|phd position|postdoc(?:toral)? position|postdoc(?:toral)? fellowship|research intern|summer intern|project associate|project assistant)\b/i;
 
 const DEGREE_CONTEXT_REGEX =
-  /\b(ph\.?d|doctoral|doctorate|postdoc|post-doc|postdoctoral|master(?:'s)?|m\.?sc\.?|research assistant|faculty|assistant professor|tenure[- ]track)\b/i;
+  /\b(ph\.?d|int\.?-?ph\.?d|doctoral|doctorate|postdoc|post-doc|postdoctoral|master(?:'s)?|m\.?sc\.?|m\.?tech\.?|jrf|srf|junior research fellow|senior research fellow|project associate|project assistant|research assistant|research intern|summer intern|intern(?:ship)?|faculty|assistant professor|tenure[- ]track)\b/i;
 
 const SUBFIELD_RULES: Array<{ subfield: string; pattern: RegExp }> = [
   {
@@ -206,8 +206,8 @@ function parseDeadlineFromText(text: string): string | null {
 
 function inferDegreeLevel(text: string): DegreeLevel {
   if (/\b(postdoc|post-doc|postdoctoral)\b/i.test(text)) return "PostDoc";
-  if (/\b(ph\.?d|doctoral|doctorate)\b/i.test(text)) return "PhD";
-  if (/\b(master(?:'s)?|m\.?sc\.?)\b/i.test(text)) return "Master";
+  if (/\b(ph\.?d|int\.?-?ph\.?d|doctoral|doctorate)\b/i.test(text)) return "PhD";
+  if (/\b(master(?:'s)?|m\.?sc\.?|m\.?tech\.?)\b/i.test(text)) return "Master";
   if (/\b(faculty|assistant professor|tenure[- ]track)\b/i.test(text)) return "Faculty";
   return "Research Assistant";
 }
@@ -227,13 +227,20 @@ export function extractVacanciesFromText(
   const lines = text
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l.length > 15);
+    .filter((l) => l.length > 22);
 
   const found: ExtractedVacancy[] = [];
   const seenTitles = new Set<string>();
 
   for (let i = 0; i < lines.length; i++) {
     const windowText = [lines[i], lines[i + 1] || ""].join(" ");
+    if (
+      /\b(no open positions|no vacancies|currently no openings|not hiring|defended|congratulations|graduated|alumni|joined (?:our|the) group|joins as|moved to|welcome to|aug(?:ust)?\s+201\d|201[0-9]|202[0-4])\b/i.test(
+        windowText
+      )
+    ) {
+      continue;
+    }
     if (
       HIRING_SIGNAL_REGEX.test(windowText) &&
       DEGREE_CONTEXT_REGEX.test(windowText)
@@ -243,13 +250,16 @@ export function extractVacanciesFromText(
       const deadline = parseDeadlineFromText(
         [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ")
       );
-      const hasFunding = /\b(funded|stipend|fellowship|scholarship|salary|paid)\b/i.test(
+      const hasFunding = /\b(funded|stipend|fellowship|scholarship|salary|paid|dst|serb|csir|gate|jrf|srf|anrf)\b/i.test(
         windowText
       );
 
-      const rawTitle = lines[i].length <= 120
-        ? lines[i]
-        : `${degree} Position in ${subfield}`;
+      const rawTitle =
+        lines[i].length <= 120 &&
+        lines[i].length >= 24 &&
+        HIRING_SIGNAL_REGEX.test(lines[i])
+          ? lines[i]
+          : `${degree} Position in ${subfield}`;
       const normalizedKey = `${degree}:${rawTitle.toLowerCase().slice(0, 50)}`;
 
       if (seenTitles.has(normalizedKey)) continue;

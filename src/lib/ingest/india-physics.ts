@@ -1,7 +1,13 @@
 import crypto from "node:crypto";
 import dns from "node:dns";
+import fs from "node:fs";
+import path from "node:path";
 import { getDb } from "../db";
-import { COUNTRY_CENTROIDS, stripHtml } from "../physics-taxonomy";
+import {
+  COUNTRY_CENTROIDS,
+  isDirectFacultyOrLabUrl,
+  stripHtml,
+} from "../physics-taxonomy";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -177,6 +183,38 @@ export const INSTITUTES: Record<string, InstituteSpec> = {
     lat: 18.5546,
     lng: 73.8253,
     website: "https://www.iucaa.in",
+  },
+  nitc: {
+    id: "in:nit-calicut",
+    name: "NIT Calicut",
+    city: "Kozhikode",
+    lat: 11.3216,
+    lng: 75.9336,
+    website: "https://nitc.ac.in",
+  },
+  snbncbs: {
+    id: "in:snbncbs-kolkata",
+    name: "S.N. Bose National Centre (SNBNCBS)",
+    city: "Kolkata",
+    lat: 22.5819,
+    lng: 88.4143,
+    website: "https://www.bose.res.in",
+  },
+  icts: {
+    id: "in:icts-bangalore",
+    name: "ICTS-TIFR Bangalore",
+    city: "Bengaluru",
+    lat: 13.1497,
+    lng: 77.5159,
+    website: "https://www.icts.res.in",
+  },
+  iop: {
+    id: "in:iop-bhubaneswar",
+    name: "IOP Bhubaneswar",
+    city: "Bhubaneswar",
+    lat: 20.3079,
+    lng: 85.8304,
+    website: "https://www.iopb.res.in",
   },
 };
 
@@ -1196,6 +1234,213 @@ export function upsertIndiaFacultyBatch(
   return { professorsAdded, institutesScraped };
 }
 
+export async function scrapeNITCDept(
+  deptSlug: string,
+  field = "Physics",
+  defaultSubfield = "Condensed Matter & Materials"
+): Promise<ParsedFaculty[]> {
+  const html = await fetchText(
+    `https://nitc.ac.in/department/${deptSlug}/faculty-and-staff/faculty`,
+    18000,
+    1
+  );
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const boxes = html.split('<div class="xc-faculty-box">').slice(1);
+  for (const box of boxes) {
+    const linkMatch = box.match(/<a[^>]+href=["']([^"']+\/faculty\/[^"']+)["']/i);
+    const nameMatch = box.match(/<h6 class="faculty-name">([\s\S]*?)<\/h6>/i);
+    const posMatch = box.match(/<p class="faculty-position">([\s\S]*?)<\/p>/i);
+    const emailMatch = box.match(/mailto:([^"']+)/i);
+    if (!nameMatch) continue;
+    const rawName = stripHtml(nameMatch[1]).replace(/^(?:Prof\.|Dr\.?)\s*/i, "");
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const profileUrl = linkMatch?.[1]
+      ? new URL(linkMatch[1].trim(), "https://nitc.ac.in").href
+      : `https://nitc.ac.in/department/${deptSlug}/faculty-and-staff/faculty`;
+    results.push({
+      name,
+      title: normalizeTitle(posMatch?.[1] || "Professor"),
+      email: normalizeEmail(emailMatch?.[1]),
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: null,
+      subfield: defaultSubfield,
+      field,
+    });
+  }
+  return results;
+}
+
+async function scrapeSNBNCBS(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://www.bose.res.in/people/faculty/", 18000, 1);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const rows = html.split(/<tr[^>]*>/i).slice(1);
+  for (const row of rows) {
+    const linkMatch = row.match(
+      /<a[^>]+href=["'](faculty\/profile\.jsp\?n=[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
+    );
+    if (!linkMatch) continue;
+    const tds = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((x) =>
+      stripHtml(x[1])
+    );
+    const name = toTitleCase(stripHtml(linkMatch[2]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const title = normalizeTitle(tds[2] || "Professor");
+    const topics = [tds[3], tds[4]].filter(Boolean).join("; ");
+    const profileUrl = new URL(linkMatch[1].trim(), "https://www.bose.res.in/").href;
+    results.push({
+      name,
+      title,
+      email: null,
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: topics || null,
+      subfield: mapPhysicsTopicToSubfield(topics),
+    });
+  }
+  return results;
+}
+
+async function scrapeICTS(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://www.icts.res.in/people/faculty", 18000, 1);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const blocks = html.split('<div class="teaser-space people-name">').slice(1);
+  for (const blk of blocks) {
+    const linkMatch = blk.match(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const resMatch = blk.match(/<div class="teaser-space people-research">([\s\S]*?)<\/div>/i);
+    const emailMatch = blk.match(/fa-envelope[^>]*><\/i>\s*(?:&nbsp;|\s)*([a-zA-Z0-9._-]+)\s*(?:&nbsp;|\s)*<img[^>]*eat\.gif/i);
+    if (!linkMatch) continue;
+    const name = toTitleCase(
+      stripHtml(linkMatch[2]).replace(/\s*\([^)]*\/[^)]*\)\s*/g, "").trim()
+    );
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const topics = stripHtml(resMatch?.[1] || "");
+    const profileUrl = new URL(linkMatch[1].trim(), "https://www.icts.res.in").href;
+    const email = emailMatch?.[1] ? normalizeEmail(`${emailMatch[1]}@icts.res.in`) : null;
+    results.push({
+      name,
+      title: "Professor",
+      email,
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: topics || null,
+      subfield: mapPhysicsTopicToSubfield(topics),
+    });
+  }
+  return results;
+}
+
+async function scrapeIOP(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://www.iopb.res.in/faculty/", 18000, 1);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<div class="faculty-name">').slice(1);
+  for (const card of cards) {
+    const nameMatch = card.match(/<h5>([\s\S]*?)<\/h5>/i);
+    const desigMatch = card.match(/<p class="desgn">([\s\S]*?)<\/p>/i);
+    const emailMatch = card.match(/([a-zA-Z0-9._%+-]+@iopb\.res\.in)/i);
+    if (!nameMatch) continue;
+    const rawName = stripHtml(nameMatch[1]).replace(/^(?:Prof\.|Dr\.?)\s*/i, "");
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || /dean|director|office/i.test(name) || seen.has(name)) {
+      continue;
+    }
+    const email = normalizeEmail(emailMatch?.[1] || "");
+    if (email && /^(dean|director|office)/i.test(email)) continue;
+    seen.add(name);
+    const anchor = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const profileUrl = `https://www.iopb.res.in/faculty/#${anchor}`;
+    results.push({
+      name,
+      title: normalizeTitle(desigMatch?.[1] || "Professor"),
+      email,
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: null,
+      subfield: "High Energy & Particle Physics",
+    });
+  }
+  return results;
+}
+
+const SNAPSHOT_FILE = path.join(process.cwd(), "data", "india-faculty-snapshot.json");
+
+type SnapshotMap = Record<
+  string,
+  { inst: InstituteSpec; list: ParsedFaculty[] }
+>;
+
+export function readIndiaSnapshot(): SnapshotMap {
+  try {
+    if (!fs.existsSync(SNAPSHOT_FILE)) return {};
+    const raw = fs.readFileSync(SNAPSHOT_FILE, "utf8");
+    return JSON.parse(raw) as SnapshotMap;
+  } catch {
+    return {};
+  }
+}
+
+export function mergeAndSaveIndiaSnapshot(
+  keyPrefix: string,
+  batches: Array<{ inst: InstituteSpec; list: ParsedFaculty[] }>
+): Array<{ inst: InstituteSpec; list: ParsedFaculty[] }> {
+  const snapshot = readIndiaSnapshot();
+  let dirty = false;
+  const merged: Array<{ inst: InstituteSpec; list: ParsedFaculty[] }> = [];
+
+  for (const batch of batches) {
+    const fieldTag = batch.list[0]?.field || keyPrefix;
+    const snapKey = `${keyPrefix}:${batch.inst.id}:${fieldTag}`;
+    const cleanedList = batch.list.map((p) => {
+      const safeFac = isDirectFacultyOrLabUrl(p.facultyUrl)
+        ? p.facultyUrl
+        : `${batch.inst.website.replace(/\/+$/, "")}/faculty`;
+      const safeLab =
+        p.labUrl && isDirectFacultyOrLabUrl(p.labUrl) ? p.labUrl : safeFac;
+      return { ...p, facultyUrl: safeFac, labUrl: safeLab };
+    });
+
+    if (cleanedList.length > 0) {
+      snapshot[snapKey] = { inst: batch.inst, list: cleanedList };
+      dirty = true;
+      merged.push({ inst: batch.inst, list: cleanedList });
+    } else {
+      // Fallback: find any cached snapshot matching prefix + institute id
+      const fallbackKeys = Object.keys(snapshot).filter((k) =>
+        k.startsWith(`${keyPrefix}:${batch.inst.id}:`)
+      );
+      if (fallbackKeys.length > 0) {
+        for (const fk of fallbackKeys) {
+          merged.push(snapshot[fk]);
+        }
+      }
+    }
+  }
+
+  // Also restore any snapshot entries whose institute wasn't in this batch
+  if (dirty && !process.env.CI) {
+    try {
+      fs.mkdirSync(path.dirname(SNAPSHOT_FILE), { recursive: true });
+      fs.writeFileSync(SNAPSHOT_FILE, JSON.stringify(snapshot, null, 2));
+    } catch {
+      // ignore read-only FS
+    }
+  }
+
+  return merged;
+}
+
 export async function syncIndianPhysicsFaculty(): Promise<{
   professorsAdded: number;
   institutesScraped: number;
@@ -1221,15 +1466,20 @@ export async function syncIndianPhysicsFaculty(): Promise<{
     [INSTITUTES.nitt, scrapeNITT],
     [INSTITUTES.nitr, scrapeNITR],
     [INSTITUTES.nitk, scrapeNITK],
+    [INSTITUTES.nitc, () => scrapeNITCDept("physics", "Physics")],
     [INSTITUTES.rri, scrapeRRI],
     [INSTITUTES.tifr, scrapeTIFR],
     [INSTITUTES.iucaa, scrapeIUCAA],
+    [INSTITUTES.snbncbs, scrapeSNBNCBS],
+    [INSTITUTES.icts, scrapeICTS],
+    [INSTITUTES.iop, scrapeIOP],
   ];
 
-  const results = await mapConcurrent(scrapers, 5, async ([inst, fn]) => {
+  const rawResults = await mapConcurrent(scrapers, 5, async ([inst, fn]) => {
     const list = await fn();
     return { inst, list };
   });
 
-  return upsertIndiaFacultyBatch("Physics", results, "in-phys");
+  const merged = mergeAndSaveIndiaSnapshot("phys", rawResults);
+  return upsertIndiaFacultyBatch("Physics", merged, "in-phys");
 }

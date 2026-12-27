@@ -40,7 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local sqlite data
-/data/
+# local sqlite data (keep fallback faculty snapshots for CI)
+/data/*
+!/data/india-faculty-snapshot.json
+!/data/global-faculty-snapshot.json
 /pages-dist/
 

@@ -6,6 +6,7 @@ import {
   stripHtml,
 } from "../physics-taxonomy";
 import type { DegreeLevel } from "../types";
+import { syncGlobalUniversityFaculty } from "./global-universities";
 import { syncIndianStemFaculty } from "./india-stem";
 import { syncPhysicsFromOpenSources, type SyncSummary } from "./physics";
 import { syncUniversityProfessors } from "./professors";
@@ -525,6 +526,10 @@ export async function syncMultiFieldFromOpenSources(
 
     const inStemResult = await syncIndianStemFaculty();
     totalScientists += inStemResult.professorsAdded;
+
+    const globalUniResult = await syncGlobalUniversityFaculty();
+    totalScientists += globalUniResult.professorsAdded;
+    totalInstitutions += globalUniResult.institutesScraped;
 
     const profResult = await syncUniversityProfessors();
     totalScientists += profResult.professorsAdded;

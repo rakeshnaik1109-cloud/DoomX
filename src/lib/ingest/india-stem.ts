@@ -4,6 +4,7 @@ import {
   INSTITUTES,
   type InstituteSpec,
   mapConcurrent,
+  mergeAndSaveIndiaSnapshot,
   normalizeEmail,
   normalizeTitle,
   type ParsedFaculty,
@@ -12,6 +13,7 @@ import {
   scrapeIISERTVMDept,
   scrapeIITBHUDept,
   scrapeIITRDept,
+  scrapeNITCDept,
   toTitleCase,
   upsertIndiaFacultyBatch,
 } from "./india-physics";
@@ -617,8 +619,22 @@ export async function syncIndianStemFaculty(): Promise<{
           "Climate Modeling & Atmospheric Science"
         ),
     ],
-    // IISER Mohali Biology, Chemistry, Math, Earth Science
-    [INSTITUTES.iiserm, async () => iisermNonPhys],
+    // IISER Mohali Biology, Chemistry, Math, Earth Science (separate field keys for clean snapshot fallback)
+    [INSTITUTES.iiserm, async () => iisermNonPhys.filter((p) => p.deptCode === "DBS")],
+    [INSTITUTES.iiserm, async () => iisermNonPhys.filter((p) => p.deptCode === "DCS")],
+    [INSTITUTES.iiserm, async () => iisermNonPhys.filter((p) => p.deptCode === "DMS")],
+    [INSTITUTES.iiserm, async () => iisermNonPhys.filter((p) => p.deptCode === "EES")],
+    // IIT Guwahati CSE & NIT Calicut CSE
+    [INSTITUTES.iitg, scrapeIITGCSE],
+    [
+      INSTITUTES.nitc,
+      () =>
+        scrapeNITCDept(
+          "computer-science-and-engineering",
+          "Computer Science",
+          "Artificial Intelligence & Machine Learning"
+        ),
+    ],
   ];
 
   const batches = await mapConcurrent(jobs, 6, async ([inst, fn]) => ({
@@ -626,5 +642,39 @@ export async function syncIndianStemFaculty(): Promise<{
     list: await fn(),
   }));
 
-  return upsertIndiaFacultyBatch("Chemistry", batches, "in-stem");
+  const merged = mergeAndSaveIndiaSnapshot("stem", batches);
+  return upsertIndiaFacultyBatch("Chemistry", merged, "in-stem");
+}
+
+async function scrapeIITGCSE(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://www.iitg.ac.in/cse/faculty.php", 16000, 1);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<div class="service-item">').slice(1);
+  for (const card of cards) {
+    const linkMatch = card.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>\s*<img/i);
+    const nameMatch = card.match(/<h4[^>]*>([\s\S]*?)<\/h4>/i);
+    const rankMatch = card.match(/<\/h4>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
+    const interestMatch = card.match(/Research Interest:[^<]*<\/strong>([\s\S]*?)<\/p>/i);
+    const emailMatch = card.match(/Email:[^<]*<\/strong>([\s\S]*?)(?:<br|<\/p>)/i);
+    if (!nameMatch) continue;
+    const name = toTitleCase(stripHtml(nameMatch[1]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const email = normalizeEmail(stripHtml(emailMatch?.[1] || ""));
+    const topics = stripHtml(interestMatch?.[1] || "").slice(0, 320);
+    const labUrl = linkMatch?.[1]?.trim() || `https://www.iitg.ac.in/cse/faculty.php#${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    results.push({
+      name,
+      title: normalizeTitle(rankMatch?.[1] || "Professor"),
+      email,
+      facultyUrl: labUrl,
+      labUrl,
+      researchTopics: topics || null,
+      subfield: mapCsTopicToSubfield(topics),
+      field: "Computer Science",
+    });
+  }
+  return results;
 }

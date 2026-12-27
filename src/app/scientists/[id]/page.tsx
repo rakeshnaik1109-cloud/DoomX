@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { BookmarkButton } from "@/components/BookmarkButton";
 import { ClaimProfileDrawer } from "@/components/ClaimProfileDrawer";
 import { CrawlTriggerButton } from "@/components/CrawlTriggerButton";
+import { OutreachEmailDraft } from "@/components/OutreachEmailDraft";
 import { ensureSeeded } from "@/lib/ingest/physics";
 import { countryCodeToFlag, isDirectFacultyOrLabUrl } from "@/lib/physics-taxonomy";
 import { getScientistById, getWatchlistData } from "@/lib/queries";
@@ -202,6 +203,15 @@ async function ScientistProfileContent({ params }: PageProps) {
                 </div>
               )}
             </section>
+
+            <OutreachEmailDraft
+              professorName={scientist.name}
+              institution={scientist.institution_name || "your institution"}
+              field={scientist.primary_field}
+              subfield={scientist.subfields[0] || scientist.primary_field}
+              email={scientist.email}
+              researchSummary={scientist.research_summary}
+            />
           </div>
 
           <aside style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
