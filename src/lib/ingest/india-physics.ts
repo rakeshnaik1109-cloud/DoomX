@@ -5,7 +5,7 @@ import { COUNTRY_CENTROIDS, stripHtml } from "../physics-taxonomy";
 
 dns.setDefaultResultOrder("ipv4first");
 
-interface ParsedFaculty {
+export interface ParsedFaculty {
   name: string;
   title: string;
   email: string | null;
@@ -13,9 +13,10 @@ interface ParsedFaculty {
   labUrl: string | null;
   researchTopics: string | null;
   subfield: string;
+  field?: string;
 }
 
-interface InstituteSpec {
+export interface InstituteSpec {
   id: string;
   name: string;
   city: string;
@@ -24,7 +25,7 @@ interface InstituteSpec {
   website: string;
 }
 
-const INSTITUTES: Record<string, InstituteSpec> = {
+export const INSTITUTES: Record<string, InstituteSpec> = {
   iisc: {
     id: "in:iisc-bangalore",
     name: "IISc Bangalore",
@@ -73,6 +74,22 @@ const INSTITUTES: Record<string, InstituteSpec> = {
     lng: 91.6916,
     website: "https://www.iitg.ac.in/phy",
   },
+  iitr: {
+    id: "in:iit-roorkee",
+    name: "IIT Roorkee",
+    city: "Roorkee",
+    lat: 29.8649,
+    lng: 77.8965,
+    website: "https://iitr.ac.in",
+  },
+  iitbhu: {
+    id: "in:iit-bhu",
+    name: "IIT (BHU) Varanasi",
+    city: "Varanasi",
+    lat: 25.2623,
+    lng: 82.9894,
+    website: "https://www.iitbhu.ac.in",
+  },
   iiserp: {
     id: "in:iiser-pune",
     name: "IISER Pune",
@@ -88,6 +105,22 @@ const INSTITUTES: Record<string, InstituteSpec> = {
     lat: 22.9638,
     lng: 88.5245,
     website: "https://physics.iiserkol.ac.in",
+  },
+  iiserm: {
+    id: "in:iiser-mohali",
+    name: "IISER Mohali",
+    city: "Mohali",
+    lat: 30.6652,
+    lng: 76.7295,
+    website: "https://www.iisermohali.ac.in",
+  },
+  iisertvm: {
+    id: "in:iiser-tvm",
+    name: "IISER Thiruvananthapuram",
+    city: "Thiruvananthapuram",
+    lat: 8.6808,
+    lng: 77.1365,
+    website: "https://www.iisertvm.ac.in",
   },
   niser: {
     id: "in:niser-bhubaneswar",
@@ -129,6 +162,22 @@ const INSTITUTES: Record<string, InstituteSpec> = {
     lng: 77.5819,
     website: "https://www.rri.res.in",
   },
+  tifr: {
+    id: "in:tifr-mumbai",
+    name: "TIFR Mumbai",
+    city: "Mumbai",
+    lat: 18.9073,
+    lng: 72.8058,
+    website: "https://www.tifr.res.in",
+  },
+  iucaa: {
+    id: "in:iucaa-pune",
+    name: "IUCAA Pune",
+    city: "Pune",
+    lat: 18.5546,
+    lng: 73.8253,
+    website: "https://www.iucaa.in",
+  },
 };
 
 function mapPhysicsTopicToSubfield(text: string): string {
@@ -136,7 +185,7 @@ function mapPhysicsTopicToSubfield(text: string): string {
   if (/quantum comput|quantum information|qubit|entanglement/i.test(lower)) {
     return "Quantum Information & Computing";
   }
-  if (/astro|cosmol|galax|solar|exoplanet|radio astronomy/i.test(lower)) {
+  if (/astro|cosmol|galax|solar|exoplanet|radio astronomy|pulsar/i.test(lower)) {
     return "Astrophysics & Cosmology";
   }
   if (/optic|photonic|laser|ultrafast|nonlinear/i.test(lower)) {
@@ -148,7 +197,7 @@ function mapPhysicsTopicToSubfield(text: string): string {
   if (/biophys|soft matter|active matter|biological|polymer|liquid crystal/i.test(lower)) {
     return "Biophysics & Soft Matter";
   }
-  if (/nuclear|hadron|heavy ion/i.test(lower)) {
+  if (/nuclear|hadron|heavy ion|ultracold/i.test(lower)) {
     return "Nuclear & Hadronic Physics";
   }
   if (/gravit|relativit|black hole|ligo/i.test(lower)) {
@@ -163,7 +212,7 @@ function mapPhysicsTopicToSubfield(text: string): string {
   return "Condensed Matter & Materials";
 }
 
-function toTitleCase(name: string): string {
+export function toTitleCase(name: string): string {
   const trimmed = name
     .replace(/^[->\s]+/, "")
     .replace(/\s+/g, " ")
@@ -176,49 +225,66 @@ function toTitleCase(name: string): string {
   return trimmed;
 }
 
-function normalizeEmail(raw: string | null | undefined): string | null {
+export function normalizeEmail(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const cleaned = raw
     .replace(/\s*\[\s*at\s*\]\s*/gi, "@")
+    .replace(/\s*\(\s*at\s*\)\s*/gi, "@")
     .replace(/\s+AT\s+/g, "@")
     .replace(/\s*\[\s*dot\s*\]\s*/gi, ".")
+    .replace(/\s*\(\s*dot\s*\)\s*/gi, ".")
     .replace(/\s+DOT\s+/g, ".")
     .replace(/\s+/g, "")
     .trim();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned) ? cleaned : null;
 }
 
-function normalizeTitle(raw: string | null | undefined): string {
+export function normalizeTitle(raw: string | null | undefined): string {
   const t = stripHtml(raw || "").trim();
   if (/associate\s+prof/i.test(t)) return "Associate Professor";
   if (/assistant\s+prof/i.test(t)) return "Assistant Professor";
   if (/senior\s+prof/i.test(t)) return "Senior Professor";
+  if (/reader/i.test(t)) return t;
   if (/chair\s+prof|honorary\s+prof|emeritus/i.test(t)) return t;
   if (/professor/i.test(t)) return "Professor";
   return t || "Professor";
 }
 
-async function fetchText(url: string, timeoutMs = 12000): Promise<string | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; DoomX-Academia/0.4)",
-        Accept: "text/html,application/json,*/*;q=0.8",
-      },
-    });
-    if (!res.ok) return null;
-    return await res.text();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+export async function fetchText(
+  url: string,
+  timeoutMs = 15000,
+  retries = 1
+): Promise<string | null> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; DoomX-Academia/0.5)",
+          Accept: "text/html,application/json,*/*;q=0.8",
+        },
+      });
+      if (!res.ok) {
+        if (attempt < retries && res.status >= 500) continue;
+        return null;
+      }
+      return await res.text();
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
-async function mapConcurrent<T, R>(
+export async function mapConcurrent<T, R>(
   items: T[],
   concurrency: number,
   fn: (item: T) => Promise<R>
@@ -476,15 +542,21 @@ async function scrapeIITG(): Promise<ParsedFaculty[]> {
   return results;
 }
 
-async function scrapeIISERPune(): Promise<ParsedFaculty[]> {
+export async function scrapeIISERPuneDept(
+  deptSlug: string,
+  field = "Physics",
+  defaultSubfield = "Condensed Matter & Materials"
+): Promise<ParsedFaculty[]> {
   const html = await fetchText(
-    "https://www.iiserpune.ac.in/research/department/physics/people/faculty/regular-faculty"
+    `https://www.iiserpune.ac.in/research/department/${deptSlug}/people/faculty/regular-faculty`
   );
   if (!html) return [];
   const results: ParsedFaculty[] = [];
   const seen = new Set<string>();
-  const regex =
-    /<a[^>]+href=["'](\/research\/department\/physics\/people\/faculty\/regular-faculty\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const regex = new RegExp(
+    `<a[^>]+href=["'](\\/research\\/department\\/${deptSlug.replace(/-/g, "\\-")}\\/people\\/faculty\\/regular-faculty\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>`,
+    "gi"
+  );
   let m: RegExpExecArray | null;
   while ((m = regex.exec(html)) !== null) {
     const rawText = stripHtml(m[2]);
@@ -509,33 +581,44 @@ async function scrapeIISERPune(): Promise<ParsedFaculty[]> {
       facultyUrl: profileUrl,
       labUrl: profileUrl,
       researchTopics: null,
-      subfield: "Condensed Matter & Materials",
+      subfield: defaultSubfield,
+      field,
     });
   }
   return results;
+}
+
+async function scrapeIISERPune(): Promise<ParsedFaculty[]> {
+  return scrapeIISERPuneDept("physics", "Physics", "Condensed Matter & Materials");
 }
 
 async function scrapeIISERKolkata(): Promise<ParsedFaculty[]> {
   const html = await fetchText("https://physics.iiserkol.ac.in/faculty.php");
   if (!html) return [];
   const results: ParsedFaculty[] = [];
-  const regex =
-    /<a[^>]+href=["'](fac_homepage\.php\?did=[^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]{0,300}?((?:Associate|Assistant)?\s*Professor)/gi;
-  let m: RegExpExecArray | null;
+  const cards = html.split('<div class="panel panel-uoe">').slice(1);
   const seen = new Set<string>();
-  while ((m = regex.exec(html)) !== null) {
-    const name = toTitleCase(stripHtml(m[2]));
-    if (!name || seen.has(name)) continue;
+  for (const card of cards) {
+    const linkMatch = card.match(
+      /<a[^>]+href=["'](fac_hom[e]?page\.php\?did=[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
+    );
+    const nameMatch = card.match(/<strong>\s*<font[^>]*>([\s\S]*?)<\/font>\s*<\/strong>/i);
+    const profMatch = card.match(/((?:Associate|Assistant)?\s*Professor)/i);
+    const emailMatch = card.match(/envelope[^>]*><\/span>\s*([^<\n]+?iiserkol\.ac\.in)/i);
+    if (!linkMatch) continue;
+    const rawName = stripHtml(nameMatch?.[1] || linkMatch[2] || "");
+    const name = toTitleCase(rawName.replace(/^(?:Prof\.|Dr\.?)\s*/i, ""));
+    if (!name || name.length < 3 || seen.has(name)) continue;
     seen.add(name);
-    const profileUrl = `https://physics.iiserkol.ac.in/${m[1]}`;
-    const tail = html.slice(m.index, m.index + 500);
-    const topics = [...tail.matchAll(/target="_blank">([^<]+)<\/a>/gi)]
+    const profileUrl = `https://physics.iiserkol.ac.in/${linkMatch[1].trim()}`;
+    const topics = [...card.matchAll(/<a[^>]+target=["']_blank["'][^>]*>([^<]+)<\/a>/gi)]
       .map((x) => stripHtml(x[1]))
+      .filter((t) => t.length > 2)
       .join("; ");
     results.push({
       name,
-      title: normalizeTitle(m[3]),
-      email: null,
+      title: normalizeTitle(profMatch?.[1] || "Professor"),
+      email: normalizeEmail(stripHtml(emailMatch?.[1] || "")),
       facultyUrl: profileUrl,
       labUrl: profileUrl,
       researchTopics: topics || null,
@@ -687,10 +770,310 @@ async function scrapeRRI(): Promise<ParsedFaculty[]> {
   return results;
 }
 
-export async function syncIndianPhysicsFaculty(): Promise<{
-  professorsAdded: number;
-  institutesScraped: number;
-}> {
+export async function scrapeIITRDept(
+  deptSegment: string,
+  field = "Physics",
+  defaultSubfield = "Condensed Matter & Materials"
+): Promise<ParsedFaculty[]> {
+  const pageUrl = `https://iitr.ac.in/Departments/${encodeURIComponent(deptSegment)}/People/Faculty/index.html`;
+  const html = await fetchText(pageUrl);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const cards = html.split('<div class="ui faculty-card">').slice(1);
+  for (const card of cards) {
+    const nameMatch = card.match(/<div class="name">\s*<div[^>]*>([\s\S]*?)<\/div>/i);
+    const desigMatch = card.match(/<div class="designation">\s*<div[^>]*>([\s\S]*?)<\/div>/i);
+    const descMatch = card.match(/<div class="ui description">([\s\S]*?)<\/div>/i);
+    const emailMatch = card.match(/([a-zA-Z0-9._%+-]+\s*(?:\[at\]|@)\s*[a-zA-Z0-9.-]+\.[a-z]{2,})/i);
+    const webMatch = card.match(/href=["'](https?:\/\/(?![^"']*channeli)[^"']+)["']/i);
+    const name = toTitleCase(stripHtml(nameMatch?.[1] || ""));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const topics = stripHtml(descMatch?.[1] || "").slice(0, 320);
+    const email = normalizeEmail(emailMatch?.[1] || "");
+    const anchor = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const directUrl = webMatch?.[1]?.trim() || `${pageUrl}#${anchor}`;
+    results.push({
+      name,
+      title: normalizeTitle(desigMatch?.[1] || "Professor"),
+      email,
+      facultyUrl: directUrl,
+      labUrl: directUrl,
+      researchTopics: topics || null,
+      subfield: field === "Physics" ? mapPhysicsTopicToSubfield(topics) : defaultSubfield,
+      field,
+    });
+  }
+  return results;
+}
+
+export async function scrapeIITBHUDept(
+  deptSlug: string,
+  field = "Physics",
+  defaultSubfield = "Condensed Matter & Materials"
+): Promise<ParsedFaculty[]> {
+  const html = await fetchText(`https://www.iitbhu.ac.in/dept/${deptSlug}/faculty`);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const regex = new RegExp(
+    `<a[^>]+href=["'](\\/dept\\/${deptSlug}\\/people\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>([\\s\\S]{0,650})`,
+    "gi"
+  );
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(html)) !== null) {
+    const rawName = stripHtml(m[2]).replace(/^(?:Prof\.|Dr\.?)\s*/i, "");
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || /faculty|staff|people|office/i.test(name) || seen.has(name)) {
+      continue;
+    }
+    const tail = m[3];
+    const desigMatch = tail.match(/<small[^>]*>([\s\S]*?)<\/small>/i);
+    const emailMatch = tail.match(/mailto:([^"']+)/i);
+    const desig = stripHtml(desigMatch?.[1] || "");
+    if (!/professor|head|lecturer|reader/i.test(desig) && !emailMatch) continue;
+    seen.add(name);
+    const profileUrl = `https://www.iitbhu.ac.in${m[1].trim()}`;
+    results.push({
+      name,
+      title: normalizeTitle(desig || "Professor"),
+      email: normalizeEmail(emailMatch?.[1]),
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: null,
+      subfield: defaultSubfield,
+      field,
+    });
+  }
+  return results;
+}
+
+export async function scrapeIISERTVMDept(
+  deptSlug: string,
+  field = "Physics",
+  defaultSubfield = "Condensed Matter & Materials"
+): Promise<ParsedFaculty[]> {
+  const html = await fetchText(`https://www.iisertvm.ac.in/faculty/${deptSlug}`);
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const blocks = html.split('<div class="faculty_name">').slice(1);
+  for (const blk of blocks) {
+    const linkMatch = blk.match(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const desigMatch = blk.match(/<div class="faculty_designation">([\s\S]*?)<\/div>/i);
+    const encMailMatch = blk.match(/<span class="encoded_email">([^<]+)<\/span>/i);
+    const areaMatch = blk.match(/faculty_research_area_title<\/div>\s*<p>([\s\S]*?)<\/p>/i);
+    const areaAlt = blk.match(/faculty_research_area[\s\S]*?<p>([\s\S]*?)<\/p>/i);
+    if (!linkMatch) continue;
+    const rawName = stripHtml(linkMatch[2]).replace(/^(?:Dr\.?|Prof\.?)\s*/i, "");
+    const name = toTitleCase(rawName);
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    let email: string | null = null;
+    if (encMailMatch?.[1]) {
+      try {
+        const decoded = Buffer.from(encMailMatch[1].trim(), "base64").toString("utf8");
+        email = normalizeEmail(decoded);
+      } catch {
+        email = null;
+      }
+    }
+    const topics = stripHtml(areaMatch?.[1] || areaAlt?.[1] || "").slice(0, 320);
+    const profileUrl = new URL(linkMatch[1].trim(), "https://www.iisertvm.ac.in").href;
+    results.push({
+      name,
+      title: normalizeTitle(desigMatch?.[1] || "Professor"),
+      email,
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: topics || null,
+      subfield: field === "Physics" ? mapPhysicsTopicToSubfield(topics) : defaultSubfield,
+      field,
+    });
+  }
+  return results;
+}
+
+export async function scrapeIISERMohaliAll(): Promise<
+  Array<ParsedFaculty & { deptCode: string }>
+> {
+  const html = await fetchText("https://www.iisermohali.ac.in/people");
+  if (!html) return [];
+  const results: Array<ParsedFaculty & { deptCode: string }> = [];
+  const seen = new Set<string>();
+  const rowRegex =
+    /<tr>\s*<td[^>]*>\s*<a[^>]+href=["'](\/faculty\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rowRegex.exec(html)) !== null) {
+    const profileUrl = `https://www.iisermohali.ac.in${m[1].trim()}`;
+    const name = toTitleCase(stripHtml(m[2]));
+    const deptCode = stripHtml(m[3]).toUpperCase();
+    const title = normalizeTitle(stripHtml(m[4]));
+    const emailUser = stripHtml(m[5]).replace(/\s+/g, "");
+    if (!name || !deptCode || seen.has(`${deptCode}:${name}`)) continue;
+    seen.add(`${deptCode}:${name}`);
+    const email =
+      emailUser && /^[a-z0-9._-]+$/i.test(emailUser)
+        ? `${emailUser}@iisermohali.ac.in`
+        : null;
+    const deptMap: Record<string, { field: string; subfield: string }> = {
+      DPS: { field: "Physics", subfield: "Condensed Matter & Materials" },
+      DBS: { field: "Biology & Life Sciences", subfield: "Molecular & Cell Biology" },
+      DCS: { field: "Chemistry", subfield: "Organic & Medicinal Chemistry" },
+      DMS: { field: "Mathematics", subfield: "Pure Mathematics & Algebra" },
+      EES: {
+        field: "Earth & Climate Science",
+        subfield: "Climate Modeling & Atmospheric Science",
+      },
+    };
+    const meta = deptMap[deptCode];
+    if (!meta) continue;
+    results.push({
+      deptCode,
+      name,
+      title,
+      email,
+      facultyUrl: profileUrl,
+      labUrl: profileUrl,
+      researchTopics: null,
+      subfield: meta.subfield,
+      field: meta.field,
+    });
+  }
+  return results;
+}
+
+async function scrapeTIFR(): Promise<ParsedFaculty[]> {
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+
+  // 1. Department of Theoretical Physics (DTP)
+  const dtpHtml = await fetchText("https://theory.tifr.res.in/people/faculty/");
+  if (dtpHtml) {
+    const cards = dtpHtml.split('<div class="xcard">').slice(1);
+    for (const card of cards) {
+      const linkMatch = card.match(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+      const titleMatch = card.match(/<p>([\s\S]*?)<\/p>/i);
+      if (!linkMatch) continue;
+      const name = toTitleCase(stripHtml(linkMatch[2]));
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const profileUrl = new URL(
+        linkMatch[1].trim(),
+        "https://theory.tifr.res.in/people/faculty/"
+      ).href;
+      results.push({
+        name,
+        title: normalizeTitle(titleMatch?.[1] || "Professor"),
+        email: null,
+        facultyUrl: profileUrl,
+        labUrl: profileUrl,
+        researchTopics: "Theoretical High Energy, Gravity, String Theory & Condensed Matter",
+        subfield: "High Energy & Particle Physics",
+      });
+    }
+  }
+
+  // 2. Department of Condensed Matter Physics & Materials Science (DCMPMS)
+  const dcmpHtml = await fetchText("https://www.tifr.res.in/~dcmpms/facultymembers.php");
+  if (dcmpHtml) {
+    const rows = dcmpHtml.split("<tr>").slice(1);
+    for (const row of rows) {
+      const nameMatch = row.match(/<strong>([\s\S]*?)<\/strong>/i);
+      const topicMatch = row.match(/<em>([\s\S]*?)<\/em>/i);
+      const emailMatch = row.match(/Email\s*:\s*([^<\n]+)/i);
+      const linkMatch = row.match(/<a[^>]+href=["']([^"']+\.php[^"']*)["'][^>]*>Read more/i);
+      if (!nameMatch) continue;
+      const name = toTitleCase(stripHtml(nameMatch[1]));
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const topics = stripHtml(topicMatch?.[1] || "");
+      const profileUrl = linkMatch?.[1]
+        ? new URL(linkMatch[1].trim(), "https://www.tifr.res.in/~dcmpms/").href
+        : "https://www.tifr.res.in/~dcmpms/facultymembers.php";
+      results.push({
+        name,
+        title: "Professor",
+        email: normalizeEmail(stripHtml(emailMatch?.[1] || "")),
+        facultyUrl: profileUrl,
+        labUrl: profileUrl,
+        researchTopics: topics || null,
+        subfield: mapPhysicsTopicToSubfield(topics),
+      });
+    }
+  }
+
+  // 3. Department of Nuclear & Atomic Physics (DNAP)
+  const dnapHtml = await fetchText("https://www.tifr.res.in/~dnap/faculty-members.html");
+  if (dnapHtml) {
+    const cards = dnapHtml.split('<div class="member-content">').slice(1);
+    for (const card of cards) {
+      const nameMatch = card.match(/<h2>([\s\S]*?)<\/h2>/i);
+      const subMatch = card.match(/<p class="subtitle">([\s\S]*?)<\/p>/i);
+      const emailMatch = card.match(/mailto:([^"']+)/i);
+      const webMatch = card.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>/i);
+      if (!nameMatch) continue;
+      const name = toTitleCase(stripHtml(nameMatch[1]));
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const topics = stripHtml(subMatch?.[1] || "");
+      const labUrl =
+        webMatch?.[1]?.trim() || "https://www.tifr.res.in/~dnap/faculty-members.html";
+      results.push({
+        name,
+        title: "Professor",
+        email: normalizeEmail(emailMatch?.[1]),
+        facultyUrl: labUrl,
+        labUrl,
+        researchTopics: topics || null,
+        subfield: topics ? mapPhysicsTopicToSubfield(topics) : "Nuclear & Hadronic Physics",
+      });
+    }
+  }
+
+  return results;
+}
+
+async function scrapeIUCAA(): Promise<ParsedFaculty[]> {
+  const html = await fetchText("https://www.iucaa.in/en/people/people-faculty");
+  if (!html) return [];
+  const results: ParsedFaculty[] = [];
+  const seen = new Set<string>();
+  const rows = html.split("<tr>").slice(1);
+  for (const row of rows) {
+    const boldMatch = row.match(/<span class="name-bold">([\s\S]*?)<\/span>/i);
+    if (!boldMatch) continue;
+    const linkMatch = boldMatch[1].match(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const name = toTitleCase(stripHtml(linkMatch ? linkMatch[2] : boldMatch[1]));
+    if (!name || name.length < 3 || seen.has(name)) continue;
+    seen.add(name);
+    const posMatch = row.match(/<span class="position-italic">([\s\S]*?)<\/span>/gi);
+    const rankText = posMatch ? stripHtml(posMatch[0]) : "Professor";
+    const emailUser = posMatch && posMatch[1] ? stripHtml(posMatch[1]).replace(/\s+/g, "") : "";
+    const email =
+      emailUser && /^[a-z0-9._-]+$/i.test(emailUser) ? `${emailUser}@iucaa.in` : null;
+    const personalUrl = linkMatch
+      ? new URL(linkMatch[1].trim(), "https://www.iucaa.in").href
+      : "https://www.iucaa.in/en/people/people-faculty";
+    results.push({
+      name,
+      title: normalizeTitle(rankText),
+      email,
+      facultyUrl: personalUrl,
+      labUrl: personalUrl,
+      researchTopics: "Astronomy, Astrophysics & Cosmology",
+      subfield: "Astrophysics & Cosmology",
+    });
+  }
+  return results;
+}
+
+export function upsertIndiaFacultyBatch(
+  defaultField: string,
+  batches: Array<{ inst: InstituteSpec; list: ParsedFaculty[] }>,
+  idPrefix = "in-phys"
+): { professorsAdded: number; institutesScraped: number } {
   const db = getDb();
   const now = new Date().toISOString();
   let professorsAdded = 0;
@@ -716,9 +1099,10 @@ export async function syncIndianPhysicsFaculty(): Promise<{
       research_summary, publications_count, citations_count,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, 'Physics', ?, '[]', ?, ?, 'India', 'IN', ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, 'India', 'IN', ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
+      primary_field = excluded.primary_field,
       subfields = excluded.subfields,
       institution_id = excluded.institution_id,
       institution_name = excluded.institution_name,
@@ -735,28 +1119,7 @@ export async function syncIndianPhysicsFaculty(): Promise<{
     VALUES (?, ?, ?, 'profile_verified', ?, ?)
   `);
 
-  const scrapers: Array<[InstituteSpec, () => Promise<ParsedFaculty[]>]> = [
-    [INSTITUTES.iisc, scrapeIISc],
-    [INSTITUTES.iitm, scrapeIITM],
-    [INSTITUTES.iitb, scrapeIITB],
-    [INSTITUTES.iitd, scrapeIITD],
-    [INSTITUTES.iitk, scrapeIITK],
-    [INSTITUTES.iitg, scrapeIITG],
-    [INSTITUTES.iiserp, scrapeIISERPune],
-    [INSTITUTES.iiserk, scrapeIISERKolkata],
-    [INSTITUTES.niser, scrapeNISER],
-    [INSTITUTES.nitt, scrapeNITT],
-    [INSTITUTES.nitr, scrapeNITR],
-    [INSTITUTES.nitk, scrapeNITK],
-    [INSTITUTES.rri, scrapeRRI],
-  ];
-
-  const results = await mapConcurrent(scrapers, 4, async ([inst, fn]) => {
-    const list = await fn();
-    return { inst, list };
-  });
-
-  for (const { inst, list } of results) {
+  for (const { inst, list } of batches) {
     if (list.length === 0) continue;
     institutesScraped++;
 
@@ -772,21 +1135,23 @@ export async function syncIndianPhysicsFaculty(): Promise<{
     );
 
     for (const prof of list) {
+      const field = prof.field || defaultField;
       const slug = crypto
         .createHash("sha1")
-        .update(`${inst.id}:${prof.name.toLowerCase()}`)
+        .update(`${inst.id}:${field}:${prof.name.toLowerCase()}`)
         .digest("hex")
         .slice(0, 12);
-      const sciId = `in-phys:${slug}`;
+      const sciId = `${idPrefix}:${slug}`;
       const bestUrl = prof.labUrl || prof.facultyUrl;
       const summary = prof.researchTopics
-        ? `${prof.title} at ${inst.name} (${inst.city}). Research: ${prof.researchTopics}`
-        : `${prof.title} in ${prof.subfield} at Department of Physics, ${inst.name} (${inst.city}).`;
+        ? `${prof.title} in ${field} at ${inst.name} (${inst.city}). Research: ${prof.researchTopics}`
+        : `${prof.title} in ${prof.subfield} (${field}) at ${inst.name} (${inst.city}).`;
 
       upsertProfessor.run(
         sciId,
         prof.name,
         prof.title,
+        field,
         JSON.stringify([prof.subfield]),
         inst.id,
         inst.name,
@@ -805,14 +1170,52 @@ export async function syncIndianPhysicsFaculty(): Promise<{
       professorsAdded++;
 
       insertUpdate.run(
-        `upd_in_${slug}`,
+        `upd_${idPrefix}_${slug}`,
         sciId,
         bestUrl,
-        `Indexed ${prof.title} ${prof.name} (${inst.name}) faculty/lab webpage.`,
+        `Indexed ${prof.title} ${prof.name} (${inst.name} · ${field}) faculty/lab webpage.`,
         now
       );
     }
   }
 
   return { professorsAdded, institutesScraped };
+}
+
+export async function syncIndianPhysicsFaculty(): Promise<{
+  professorsAdded: number;
+  institutesScraped: number;
+}> {
+  const scrapers: Array<[InstituteSpec, () => Promise<ParsedFaculty[]>]> = [
+    [INSTITUTES.iisc, scrapeIISc],
+    [INSTITUTES.iitm, scrapeIITM],
+    [INSTITUTES.iitb, scrapeIITB],
+    [INSTITUTES.iitd, scrapeIITD],
+    [INSTITUTES.iitk, scrapeIITK],
+    [INSTITUTES.iitg, scrapeIITG],
+    [INSTITUTES.iitr, () => scrapeIITRDept("Physics Department", "Physics")],
+    [INSTITUTES.iitbhu, () => scrapeIITBHUDept("phy", "Physics")],
+    [INSTITUTES.iiserp, scrapeIISERPune],
+    [INSTITUTES.iiserk, scrapeIISERKolkata],
+    [
+      INSTITUTES.iiserm,
+      async () =>
+        (await scrapeIISERMohaliAll()).filter((p) => p.deptCode === "DPS"),
+    ],
+    [INSTITUTES.iisertvm, () => scrapeIISERTVMDept("physics", "Physics")],
+    [INSTITUTES.niser, scrapeNISER],
+    [INSTITUTES.nitt, scrapeNITT],
+    [INSTITUTES.nitr, scrapeNITR],
+    [INSTITUTES.nitk, scrapeNITK],
+    [INSTITUTES.rri, scrapeRRI],
+    [INSTITUTES.tifr, scrapeTIFR],
+    [INSTITUTES.iucaa, scrapeIUCAA],
+  ];
+
+  const results = await mapConcurrent(scrapers, 5, async ([inst, fn]) => {
+    const list = await fn();
+    return { inst, list };
+  });
+
+  return upsertIndiaFacultyBatch("Physics", results, "in-phys");
 }

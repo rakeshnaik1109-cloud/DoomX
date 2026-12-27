@@ -6,6 +6,7 @@ import {
   stripHtml,
 } from "../physics-taxonomy";
 import type { DegreeLevel } from "../types";
+import { syncIndianStemFaculty } from "./india-stem";
 import { syncPhysicsFromOpenSources, type SyncSummary } from "./physics";
 import { syncUniversityProfessors } from "./professors";
 
@@ -231,11 +232,6 @@ export async function syncMultiFieldFromOpenSources(
       subfield = excluded.subfield,
       description = excluded.description,
       updated_at = excluded.updated_at
-  `);
-
-  const insertUpdate = db.prepare(`
-    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, ?, ?, ?)
   `);
 
   const rorCache = new Map<
@@ -526,6 +522,9 @@ export async function syncMultiFieldFromOpenSources(
         }
       }
     }
+
+    const inStemResult = await syncIndianStemFaculty();
+    totalScientists += inStemResult.professorsAdded;
 
     const profResult = await syncUniversityProfessors();
     totalScientists += profResult.professorsAdded;
