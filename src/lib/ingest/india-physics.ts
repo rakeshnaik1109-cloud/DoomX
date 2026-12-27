@@ -559,29 +559,43 @@ export async function scrapeIISERPuneDept(
   );
   let m: RegExpExecArray | null;
   while ((m = regex.exec(html)) !== null) {
-    const rawText = stripHtml(m[2]);
+    const inner = m[2];
+    const h4Match = inner.match(/<h4[^>]*>([\s\S]*?)<\/h4>/i);
+    const pTags = [...inner.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+      .map((x) => stripHtml(x[1]))
+      .filter(Boolean);
+    const emailDiv = inner.match(/<div class="email">([\s\S]*?)<\/div>/i);
+    const rawText = stripHtml(inner);
     if (!rawText || rawText.length < 4) continue;
-    const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}/);
-    const desigMatch = rawText.match(
-      /(Associate Professor|Assistant Professor|Professor Emeritus|Professor)/i
+    const emailMatch = stripHtml(emailDiv?.[1] || rawText).match(
+      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}/
     );
-    const name = toTitleCase(
-      rawText
-        .replace(emailMatch?.[0] || "", "")
-        .replace(desigMatch?.[0] || "", "")
-        .trim()
-    );
-    if (!name || seen.has(name)) continue;
+    const rankCandidate =
+      pTags.find((p) => /professor|chair|head/i.test(p)) ||
+      rawText.match(/(Associate Professor|Assistant Professor|Professor Emeritus|Professor)/i)?.[0] ||
+      "Professor";
+    const topics =
+      pTags
+        .filter((p) => p !== rankCandidate && !/@/.test(p))
+        .join("; ")
+        .slice(0, 320) || null;
+    const cleanNameSource = h4Match
+      ? stripHtml(h4Match[1])
+      : rawText
+          .replace(emailMatch?.[0] || "", "")
+          .replace(rankCandidate, "");
+    const name = toTitleCase(cleanNameSource.trim());
+    if (!name || name.length < 3 || seen.has(name)) continue;
     seen.add(name);
     const profileUrl = `https://www.iiserpune.ac.in${m[1]}`;
     results.push({
       name,
-      title: normalizeTitle(desigMatch?.[1] || "Professor"),
+      title: normalizeTitle(rankCandidate),
       email: normalizeEmail(emailMatch?.[0]),
       facultyUrl: profileUrl,
       labUrl: profileUrl,
-      researchTopics: null,
-      subfield: defaultSubfield,
+      researchTopics: topics,
+      subfield: field === "Physics" && topics ? mapPhysicsTopicToSubfield(topics) : defaultSubfield,
       field,
     });
   }
@@ -898,7 +912,7 @@ export async function scrapeIISERTVMDept(
 export async function scrapeIISERMohaliAll(): Promise<
   Array<ParsedFaculty & { deptCode: string }>
 > {
-  const html = await fetchText("https://www.iisermohali.ac.in/people");
+  const html = await fetchText("https://www.iisermohali.ac.in/people", 20000, 2);
   if (!html) return [];
   const results: Array<ParsedFaculty & { deptCode: string }> = [];
   const seen = new Set<string>();

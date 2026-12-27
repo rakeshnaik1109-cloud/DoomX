@@ -253,7 +253,7 @@ async function main() {
       try {
         const u = new URL(url);
         const p = u.pathname.replace(/\\/+$/, "");
-        if (!p && !u.search && !/^(web|home|labs?|groups?)\\./i.test(u.hostname)) return false;
+        if (!p && !u.search && !/^(web|home|labs?|groups?)\\./i.test(u.hostname) && !/\\.(github\\.io|gitlab\\.io|pages\\.dev)$/i.test(u.hostname)) return false;
         return true;
       } catch { return false; }
     }

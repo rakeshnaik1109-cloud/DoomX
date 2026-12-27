@@ -162,8 +162,12 @@ export function isDirectFacultyOrLabUrl(url: string | null | undefined): boolean
   try {
     const parsed = new URL(url);
     const path = parsed.pathname.replace(/\/+$/, "");
-    // Exclude bare university root domains unless they have a faculty/lab path or tilde/subdomain
-    if (!path && !parsed.search && !/^(web|home|labs?|groups?)\./i.test(parsed.hostname)) {
+    if (
+      !path &&
+      !parsed.search &&
+      !/^(web|home|labs?|groups?)\./i.test(parsed.hostname) &&
+      !/\.(github\.io|gitlab\.io|pages\.dev)$/i.test(parsed.hostname)
+    ) {
       return false;
     }
     return true;
