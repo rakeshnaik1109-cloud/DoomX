@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildSync } from "esbuild";
+import { LANGUAGES, translate } from "../site/i18n";
 import type { SiteData, SiteScientist, SiteUpdate, SiteVacancy } from "../site/types";
 import { getDb } from "../src/lib/db";
 import { closeStaleVacancies } from "../src/lib/maintenance";
 import { ACADEMIC_FIELDS, COUNTRY_CENTROIDS } from "../src/lib/physics-taxonomy";
 import { getCountryBreakdown, getDirectoryStats, getRecentWebpageUpdates } from "../src/lib/queries";
-import { buildVacancyFeed, feedSlug } from "../src/lib/shared/feed";
+import { buildVacancyFeed, escapeXml, feedSlug } from "../src/lib/shared/feed";
 
 const ROOT = process.cwd();
 const OUT = path.resolve(ROOT, process.env.DOOMX_OUT_DIR || "pages-dist");
@@ -162,7 +163,53 @@ write(
     fs.readFileSync(path.join(ROOT, "site/site.css"), "utf8")
 );
 
-for (const file of ["index.html", "icon.svg", "manifest.webmanifest"]) {
+// One page per language. Each already contains the newest openings, for search
+// engines, slow connections and browsers without JavaScript; the app replaces them.
+const template = fs.readFileSync(path.join(ROOT, "site/index.html"), "utf8");
+const pageUrl = (lang: string) => (lang === "en" ? SITE_URL : `${SITE_URL}${lang}/`);
+const alternates = [
+  ...LANGUAGES.map(([code]) => `<link rel="alternate" hreflang="${code}" href="${pageUrl(code)}">`),
+  `<link rel="alternate" hreflang="x-default" href="${SITE_URL}">`,
+].join("\n");
+const webLink = (v: SiteVacancy) =>
+  [v.apply_url, v.source_url].find((u) => /^https?:\/\//i.test(u ?? "")) ?? SITE_URL;
+
+for (const [lang] of LANGUAGES) {
+  const t = (key: string) => escapeXml(translate(lang, key));
+  const list = vacancies
+    .slice(0, 60)
+    .map(
+      (v) =>
+        `<li><a class="inline-link" href="${escapeXml(webLink(v))}" rel="noopener" dir="auto">${escapeXml(v.title)}</a> ${t(v.degree_level)} · ${escapeXml([v.institution_name, v.country].filter(Boolean).join(", "))}</li>`
+    )
+    .join("\n");
+  const page = template
+    .replace('<html lang="en"', `<html lang="${lang}"${lang === "ar" ? ' dir="rtl"' : ""}`)
+    .replace(/<title>.*<\/title>/, () => `<title>${t("title")} – DoomX Academia</title>`)
+    .replace(/(name="description" content=")[^"]*/, (_m, start) => start + t("subtitle"))
+    .replace(/(property="og:title" content=")[^"]*/, (_m, start) => start + t("title"))
+    .replace(/(property="og:description" content=")[^"]*/, (_m, start) => start + t("subtitle"))
+    .replace(
+      "</head>",
+      () =>
+        `<link rel="canonical" href="${pageUrl(lang)}">\n<meta property="og:url" content="${pageUrl(lang)}">\n${alternates}\n</head>`
+    )
+    .replace(
+      /<p class="panel" role="status">.*?<\/p>/,
+      () =>
+        `<h1 class="page-title">${t("title")}</h1><p class="page-subtitle">${t("subtitle")}</p><h2 class="panel-title">${t("stat_openings")}</h2><ul class="plain-list">${list}</ul>`
+    );
+  if (lang === "en") write("index.html", page);
+  else write(`${lang}/index.html`, page.replaceAll('"./', '"../'));
+}
+write(
+  "sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${LANGUAGES.map(
+    ([code]) => `<url><loc>${pageUrl(code)}</loc><lastmod>${data.generatedAt}</lastmod></url>`
+  ).join("\n")}\n</urlset>\n`
+);
+
+for (const file of ["icon.svg", "manifest.webmanifest"]) {
   fs.copyFileSync(path.join(ROOT, "site", file), path.join(OUT, file));
 }
 

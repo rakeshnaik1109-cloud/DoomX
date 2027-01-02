@@ -101,8 +101,8 @@ describe("the public site in a browser", () => {
   before(async () => {
     await buildSample();
     server = http.createServer((req, res) => {
-      const name = req.url!.split("?")[0];
-      fs.readFile(path.join(OUT, name === "/" ? "index.html" : name), (err, body) => {
+      const name = req.url!.split("?")[0].replace(/\/$/, "/index.html");
+      fs.readFile(path.join(OUT, name), (err, body) => {
         if (err) return res.writeHead(404).end();
         res.writeHead(200, { "content-type": TYPES[path.extname(name) || ".html"] ?? "text/plain" }).end(body);
       });
@@ -165,7 +165,7 @@ describe("the public site in a browser", () => {
     await page.click('[data-action="save-search"]');
     await page.click('.nav-link[href="#saved"]');
     assert.equal(await page.locator(".saved-search").count(), 1);
-    const feeds = await page.locator('#view a[href^="./feeds"]').evaluateAll((a) => a.map((x) => (x as HTMLAnchorElement).href));
+    const feeds = await page.locator('#view a[href*="feeds/"]').evaluateAll((a) => a.map((x) => (x as HTMLAnchorElement).href));
     for (const feed of feeds) assert.equal((await fetch(feed)).status, 200, feed);
   });
 
@@ -191,6 +191,22 @@ describe("the public site in a browser", () => {
       }
       await page.context().close();
     }
+  });
+
+  it("has a page per language that also works without JavaScript", async () => {
+    const page = await open("es/");
+    assert.match(await page.locator("h1").innerText(), /profesores/);
+    assert.equal(await count(page), 60);
+    await page.click('.nav-link[href="#saved"]');
+    const feed = await page.locator('#view a[href*="feeds/"]').first().evaluate((a) => (a as HTMLAnchorElement).href);
+    assert.equal(feed, `${url}feeds/all.xml`);
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const plain = await context.newPage();
+    await plain.goto(`${url}ar/`);
+    assert.equal(await plain.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await plain.locator(".plain-list li").count(), 12);
+    assert.equal(await plain.locator('a[href^="javascript"], .plain-list img').count(), 0);
+    assert.equal(await plain.locator("link[hreflang]").count(), LANGUAGES.length + 1);
   });
 
   it("passes the accessibility audit in light and dark", async () => {

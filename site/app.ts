@@ -64,11 +64,14 @@ let visible = PAGE_SIZE;
 let openId: string | null = null;
 let intent: InquiryType = "PhD";
 
+// Language pages such as /es/ sit one folder below the shared files.
+const ROOT = document.querySelector<HTMLScriptElement>("script[src]")!.getAttribute("src")!.replace("app.js", "");
 const query = new URLSearchParams(location.search);
 let lang: Lang = pickLanguage([
   query.get("lang") ?? "",
   load<string>("doomx_lang", ""),
-  ...(navigator.languages ?? []),
+  // The English page is the front door, so there the browser decides.
+  ...(document.documentElement.lang === "en" ? (navigator.languages ?? []) : [document.documentElement.lang]),
 ]);
 let interests = load<string>("doomx_interests", "");
 const sender = load("doomx_sender", { name: "", background: "" });
@@ -534,7 +537,7 @@ function savedTab(): string {
   const openIds = new Set(openings.map((v) => v.id));
   const closed = [...bookmarks].filter((b) => b.startsWith("vacancy:") && !openIds.has(b.slice(8)));
   const feeds = data.feeds
-    .map((f) => `<a class="tag" href="./feeds/${esc(f.slug)}.xml">${esc(f.slug === "all" ? t("all") : f.region ? t(f.region) : t(f.label))}</a>`)
+    .map((f) => `<a class="tag" href="${ROOT}feeds/${esc(f.slug)}.xml">${esc(f.slug === "all" ? t("all") : f.region ? t(f.region) : t(f.label))}</a>`)
     .join("");
   return `
   <div class="stack">
@@ -681,7 +684,7 @@ function shell(): string {
   </main>
   <footer class="site-footer"><div class="container footer-inner">
     <span>${esc(t("updated"))}: ${esc(new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generatedAt)))}</span>
-    <span class="card-links"><a class="inline-link" href="./feeds/all.xml">${esc(t("rss"))}</a>${external("https://github.com/rakeshnaik1109-cloud/DoomX", "GitHub")}</span>
+    <span class="card-links"><a class="inline-link" href="${ROOT}feeds/all.xml">${esc(t("rss"))}</a>${external("https://github.com/rakeshnaik1109-cloud/DoomX", "GitHub")}</span>
   </div></footer>`;
 }
 
@@ -950,7 +953,7 @@ document.documentElement.dataset.theme =
 
 async function start() {
   try {
-    const res = await fetch("./data.json");
+    const res = await fetch(`${ROOT}data.json`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = (await res.json()) as SiteData;
   } catch (err) {

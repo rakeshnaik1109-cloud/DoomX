@@ -99,3 +99,4 @@ dialog::backdrop { background: rgba(10, 14, 20, 0.6); }
   .card-footer, .card-links, .results-toolbar { flex-wrap: wrap; }
   .sort-label .select { min-width: 0; flex: 1; }
 }
+.plain-list { padding-inline-start: 20px; display: grid; gap: 8px; }
