@@ -59,7 +59,7 @@ All are optional environment variables.
 
 ## Where people come from
 
-- **Department directories**, read from each university's own site: 25 institutes in India, 12 universities and RIKEN in Japan, and some 25 more elsewhere. To add one, write an entry in `src/lib/ingest/directories.ts` and a test in `tests/directories.test.ts`.
+- **Department directories**, read from each university's own site: 25 institutes in India, 13 universities, RIKEN and the National Institute of Informatics in Japan, and 24 universities elsewhere. To add one, write an entry in `src/lib/ingest/directories.ts` and a test in `tests/directories.test.ts`.
 - **The ORCID registry**, where researchers state their own post. Universities in `src/lib/ingest/universities.ts` are searched one after another: 83 institutions in Japan first, then 56 in other countries. Each run continues where the last one stopped.
 - **INSPIRE and Wikidata**, for physics openings and well-known professors.
 
