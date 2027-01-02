@@ -7,6 +7,9 @@ import {
   isDirectFacultyOrLabUrl,
   stripHtml,
 } from "../physics-taxonomy";
+import { createRobotsChecker } from "../net/robots";
+import { safeFetch } from "../net/safe-fetch";
+import { type Directory, DIRECTORIES, fetchDirectory } from "./directories";
 import {
   fetchText,
   mapConcurrent,
@@ -31,10 +34,10 @@ interface GlobalFacultyRecord {
   title: string;
   email: string | null;
   facultyUrl: string;
-  labUrl: string;
+  labUrl: string | null;
   researchTopics: string | null;
   field: string;
-  subfield: string;
+  subfield: string | null;
 }
 
 const GLOBAL_INSTITUTES: Record<string, GlobalInstituteSpec> = {
@@ -107,16 +110,6 @@ const GLOBAL_INSTITUTES: Record<string, GlobalInstituteSpec> = {
     lat: 52.2043,
     lng: 0.1218,
     website: "https://www.phy.cam.ac.uk",
-  },
-  toronto: {
-    id: "ca:utoronto",
-    name: "University of Toronto",
-    city: "Toronto",
-    country: "Canada",
-    country_code: "CA",
-    lat: 43.6629,
-    lng: -79.3957,
-    website: "https://www.physics.utoronto.ca",
   },
   ntu: {
     id: "sg:ntu",
@@ -456,37 +449,6 @@ async function scrapeCambridgePhysics(): Promise<GlobalFacultyRecord[]> {
   return results;
 }
 
-async function scrapeTorontoPhysics(): Promise<GlobalFacultyRecord[]> {
-  const html = await fetchText("https://www.physics.utoronto.ca/members/", 18000, 1);
-  if (!html) return [];
-  const results: GlobalFacultyRecord[] = [];
-  const seen = new Set<string>();
-  const rows = html.split('<li class="hover:bg-slate-50">').slice(1);
-  for (const row of rows) {
-    const linkMatch = row.match(/<a[^>]+href=["'](\/members\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-    const roleMatch = row.match(/text-sm font-medium text-secondary[^>]*>([\s\S]*?)<\/div>/i);
-    const mailMatch = row.match(/mailto:([^"']+)/i);
-    if (!linkMatch) continue;
-    const role = stripHtml(roleMatch?.[1] || "");
-    if (!/professor/i.test(role)) continue;
-    const name = toTitleCase(stripHtml(linkMatch[2]));
-    if (!name || name.length < 3 || seen.has(name)) continue;
-    seen.add(name);
-    const facUrl = `https://www.physics.utoronto.ca${linkMatch[1].trim()}`;
-    results.push({
-      name,
-      title: normalizeTitle(role),
-      email: normalizeEmail(mailMatch?.[1]),
-      facultyUrl: facUrl,
-      labUrl: facUrl,
-      researchTopics: null,
-      field: "Physics",
-      subfield: "Condensed Matter & Materials",
-    });
-  }
-  return results;
-}
-
 async function scrapeNTUPhysics(): Promise<GlobalFacultyRecord[]> {
   const html = await fetchText(
     "https://www.ntu.edu.sg/spms/about-us/physics/people/faculty",
@@ -812,6 +774,11 @@ const GLOBAL_SNAPSHOT_FILE = path.join(
   "global-faculty-snapshot.json"
 );
 
+/** Names one list in the snapshot; a university has several. */
+export function directoryKey(dir: Directory): string {
+  return [dir.at.id, dir.url, typeof dir.title === "string" ? dir.title : ""].filter(Boolean).join("|");
+}
+
 type GlobalSnapshotMap = Record<
   string,
   { inst: GlobalInstituteSpec; list: GlobalFacultyRecord[] }
@@ -835,7 +802,6 @@ export async function syncGlobalUniversityFaculty(): Promise<{
       GLOBAL_INSTITUTES.cambridge,
       async () => enrichMissingEmails(await scrapeCambridgePhysics(), 20),
     ],
-    [GLOBAL_INSTITUTES.toronto, scrapeTorontoPhysics],
     [GLOBAL_INSTITUTES.ntu, scrapeNTUPhysics],
     [GLOBAL_INSTITUTES.anu, scrapeANUPhysics],
     [
@@ -848,10 +814,22 @@ export async function syncGlobalUniversityFaculty(): Promise<{
     [GLOBAL_INSTITUTES.riken, scrapeRIKEN],
   ];
 
-  const results = await mapConcurrent(jobs, 5, async ([inst, fn]) => ({
-    inst,
-    list: await fn(),
-  }));
+  const robots = createRobotsChecker();
+  const allowed = async (url: string) => (await robots(url)) === "allowed";
+  const read = async (url: string) => {
+    if (!(await allowed(url))) return null;
+    const page = await safeFetch(url, { timeoutMs: 20_000, maxBytes: 4_000_000, allowRedirect: allowed });
+    return page.status === 200 ? page.body : null;
+  };
+  const [results, directories] = await Promise.all([
+    mapConcurrent(jobs, 5, async ([inst, fn]) => ({ key: inst.id, inst, list: await fn() })),
+    mapConcurrent(DIRECTORIES, 8, async (dir) => ({
+      key: directoryKey(dir),
+      inst: dir.at as GlobalInstituteSpec,
+      list: (await fetchDirectory(dir, read)) as GlobalFacultyRecord[],
+    })),
+  ]);
+  results.push(...directories);
 
   let snapshot: GlobalSnapshotMap = {};
   try {
@@ -866,13 +844,18 @@ export async function syncGlobalUniversityFaculty(): Promise<{
 
   let dirty = false;
   const merged: Array<{ inst: GlobalInstituteSpec; list: GlobalFacultyRecord[] }> = [];
-  for (const { inst, list } of results) {
-    if (list.length > 0) {
-      snapshot[inst.id] = { inst, list };
+  for (const { key, inst, list } of results) {
+    const saved = snapshot[key]?.list ?? [];
+    // Half a list means that the page changed or was cut off: keep the saved one.
+    if (list.length > saved.length / 2) {
+      snapshot[key] = { inst, list };
       dirty = true;
       merged.push({ inst, list });
-    } else if (snapshot[inst.id]?.list?.length) {
-      merged.push(snapshot[inst.id]);
+    } else if (saved.length) {
+      console.warn(`  ${key}: ${list.length} people read, using the ${saved.length} saved ones`);
+      merged.push({ inst, list: saved });
+    } else {
+      console.warn(`  ${key}: nobody found`);
     }
   }
 
@@ -948,17 +931,17 @@ export async function syncGlobalUniversityFaculty(): Promise<{
         .digest("hex")
         .slice(0, 12);
       const sciId = `glb-fac:${slug}`;
-      const bestUrl = isDirectFacultyOrLabUrl(p.labUrl) ? p.labUrl : p.facultyUrl;
+      const bestUrl = p.labUrl && !isDirectFacultyOrLabUrl(p.labUrl) ? p.facultyUrl : p.labUrl;
       const summary = p.researchTopics
         ? `${p.title} in ${p.field} at ${inst.name} (${inst.city}, ${inst.country}). Focus: ${p.researchTopics}`
-        : `${p.title} in ${p.subfield} (${p.field}) at ${inst.name} (${inst.city}, ${inst.country}).`;
+        : `${p.title} in ${p.subfield ? `${p.subfield} (${p.field})` : p.field} at ${inst.name} (${inst.city}, ${inst.country}).`;
 
       upsertProf.run(
         sciId,
         p.name,
         p.title,
         p.field,
-        JSON.stringify([p.subfield]),
+        JSON.stringify(p.subfield ? [p.subfield] : []),
         inst.id,
         inst.name,
         inst.country,
@@ -970,7 +953,7 @@ export async function syncGlobalUniversityFaculty(): Promise<{
         summary,
         null,
         null,
-        crypto.createHash("sha1").update(bestUrl).digest("hex").slice(0, 16),
+        crypto.createHash("sha1").update(bestUrl ?? p.facultyUrl).digest("hex").slice(0, 16),
         "global-dept-directory",
         now,
         now

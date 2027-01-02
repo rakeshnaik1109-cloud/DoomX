@@ -3,7 +3,7 @@ import { getDb } from "../db";
 import { fetchJson } from "../net/json-api";
 import { isPublicHttpUrl } from "../net/safe-fetch";
 import { classifyResearcher } from "./classify";
-import { JAPANESE_UNIVERSITIES, WORLD_UNIVERSITIES } from "./universities";
+import { canonicalInstitution, JAPANESE_UNIVERSITIES, WORLD_UNIVERSITIES } from "./universities";
 import { COUNTRY_CENTROIDS, isDirectFacultyOrLabUrl } from "../physics-taxonomy";
 
 /**
@@ -112,7 +112,7 @@ export function currentPost(data: EmploymentsResponse): Employment | null {
     return {
       role: post!["role-title"]!.trim().replace(/\s+/g, " ").slice(0, 90),
       department: post!["department-name"]?.trim().slice(0, 120) || null,
-      institution: org.name.trim().slice(0, 160),
+      institution: canonicalInstitution(org.name).slice(0, 160),
       city: org.address?.city?.trim() || null,
       countryCode: code,
       ror:
@@ -154,18 +154,20 @@ interface Found {
   orcid: string;
   name: string;
   field: string;
-  subfield: string;
+  subfield: string | null;
 }
 
 function save(person: Found, post: Employment, details: PersonDetails, now: string) {
   const db = getDb();
   const country = englishCountry.of(post.countryCode) ?? post.countryCode;
   const centroid = COUNTRY_CENTROIDS[post.countryCode];
-  const known = post.ror
-    ? db.prepare(`SELECT id FROM institutions WHERE ror_id = ?`).get<{ id: string }>(post.ror)
-    : db
-        .prepare(`SELECT id FROM institutions WHERE name = ? AND country_code = ?`)
-        .get<{ id: string }>(post.institution, post.countryCode);
+  const known =
+    db
+      .prepare(`SELECT id FROM institutions WHERE name = ? AND country_code = ? ORDER BY id LIMIT 1`)
+      .get<{ id: string }>(post.institution, post.countryCode) ??
+    (post.ror
+      ? db.prepare(`SELECT id FROM institutions WHERE ror_id = ?`).get<{ id: string }>(post.ror)
+      : undefined);
   const institutionId =
     known?.id ??
     (post.ror
@@ -182,7 +184,7 @@ function save(person: Found, post: Employment, details: PersonDetails, now: stri
     );
   }
   const place = [post.city, country].filter(Boolean).join(", ");
-  const topics = details.keywords.length ? details.keywords.join(", ") : person.subfield;
+  const topics = details.keywords.length ? details.keywords.join(", ") : (person.subfield ?? person.field);
   const site = details.websites[0] ?? null;
   db.prepare(
     `INSERT INTO scientists
@@ -198,7 +200,7 @@ function save(person: Found, post: Employment, details: PersonDetails, now: stri
        research_summary = excluded.research_summary, source = excluded.source,
        updated_at = excluded.updated_at`
   ).run(
-    `orcid:${person.orcid}`, person.name, post.role, person.field, JSON.stringify([person.subfield]),
+    `orcid:${person.orcid}`, person.name, post.role, person.field, JSON.stringify(person.subfield ? [person.subfield] : []),
     institutionId, post.institution, country, post.countryCode, post.city, person.orcid,
     details.email, site, site,
     `${[post.department, post.institution].filter(Boolean).join(", ")} (${place}). Research: ${topics}.`,
@@ -324,22 +326,24 @@ export async function syncOrcidResearchers(options: OrcidOptions = {}) {
     await readPage(search, topic);
   }
 
-  // 2. University by university. Those never finished come first, in list order.
+  // 2. Universities in turn, a page each, so that a large one does not hold up
+  // the others. Those in Japan get three pages for every one elsewhere.
+  const japanese = new Set(JAPANESE_UNIVERSITIES);
   const universities = (options.universities ?? [...JAPANESE_UNIVERSITIES, ...WORLD_UNIVERSITIES])
-    .map((name) => `affiliation-org-name:"${name}" AND professor AND keyword:*`)
-    .map((search) => ({
-      search,
-      finished: progress.get<{ finished_at: string | null }>(search)?.finished_at ?? "",
-    }))
-    .filter((u) => u.finished < daysAgo(60))
-    .sort((a, b) => a.finished.localeCompare(b.finished));
-  for (const { search } of universities) {
-    while (room()) {
-      if (await readPage(search)) continue;
-      if (progress.get<{ finished_at: string | null }>(search)?.finished_at === stamp) result.universitiesDone++;
-      break;
+    .map((name) => {
+      const search = `affiliation-org-name:"${name}" AND professor AND keyword:*`;
+      const at = progress.get<{ position: number; finished_at: string | null }>(search);
+      return { search, share: japanese.has(name) ? 3 : 1, position: at?.position ?? 0, finished: at?.finished_at ?? "" };
+    })
+    .filter((u) => u.finished < daysAgo(60));
+  while (universities.length && room()) {
+    const next = universities.reduce((a, b) => (b.position / b.share < a.position / a.share ? b : a));
+    if (await readPage(next.search)) {
+      next.position += pageSize;
+      continue;
     }
-    if (!room()) break;
+    if (progress.get<{ finished_at: string | null }>(next.search)?.finished_at === stamp) result.universitiesDone++;
+    universities.splice(universities.indexOf(next), 1);
   }
 
   // 3. People move and retire: look again at profiles not confirmed for two months.

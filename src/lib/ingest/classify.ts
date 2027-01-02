@@ -2,7 +2,6 @@
 
 type Rule = [subfield: string, pattern: RegExp];
 
-// The first subfield of each list is the fallback for its field.
 const FIELDS: Array<{ field: string; department: RegExp; topics: RegExp; subfields: Rule[] }> = [
   {
     field: "Physics",
@@ -30,7 +29,7 @@ const FIELDS: Array<{ field: string; department: RegExp; topics: RegExp; subfiel
       ["Cryptography & Security", /cryptograph|security|privacy|暗号/i],
       ["Systems & Distributed Computing", /distributed|operating system|network|cloud|database|high performance|architecture|software/i],
       ["Human-Computer Interaction", /human[- ]computer|interaction|visuali[sz]ation|virtual reality|ubiquitous/i],
-      ["Algorithms & Complexity Theory", /algorithm|complexity|theoretical computer|logic/i],
+      ["Algorithms & Complexity Theory", /algorithm|complexity|theoretical computer|logic|^theory$/i],
     ],
   },
   {
@@ -84,12 +83,14 @@ const FIELDS: Array<{ field: string; department: RegExp; topics: RegExp; subfiel
 ];
 
 const OUTSIDE =
-  /\blaw\b|economic|business|management|history|philosoph|literature|linguist|education|sociolog|politic|psycholog|nursing|surgery|dentist|dental|clinical|medicine|medical|hospital|public health|pharmac|architecture|arts?\b|music|theolog|sport|法学|経済|経営|文学|教育|看護|医|歯|薬/i;
+  /\blaw\b|economic|business|management|history|philosoph|literature|linguist|education|sociolog|politic|psycholog|nursing|surgery|dentist|dental|clinical|obstetric|gyn[a]?ecolog|cardiolog|agribusiness|medicine|medical|hospital|public health|pharmac|architecture|arts?\b|music|theolog|sport|法学|経済|経営|文学|教育|看護|医|歯|薬/i;
 
 export function classifyResearcher(
   department: string | null,
-  keywords: string[]
-): { field: string; subfield: string } | null {
+  keywords: string[],
+  /** Topics needed when the department does not settle it. */
+  enough = 2
+): { field: string; subfield: string | null } | null {
   const dept = department ?? "";
   let best: { spec: (typeof FIELDS)[number]; score: number } | null = null;
   for (const spec of FIELDS) {
@@ -100,14 +101,19 @@ export function classifyResearcher(
   if (!best) return null;
   const named = best.spec.department.test(dept);
   // One stray keyword does not make a lawyer a computer scientist.
-  if (!named && (OUTSIDE.test(dept) || best.score < 2)) return null;
-  const subfields = best.spec.subfields;
-  const text = `${keywords.join(" ; ")} ; ${dept}`;
-  const ranked = subfields
+  if (!named && (OUTSIDE.test(dept) || best.score < enough)) return null;
+  return { field: best.spec.field, subfield: subfieldOf(best.spec.field, keywords, dept) };
+}
+
+export function subfieldOf(field: string, keywords: string[], department = ""): string | null {
+  const spec = FIELDS.find((f) => f.field === field);
+  if (!spec) return null;
+  const text = `${keywords.join(" ; ")} ; ${department}`;
+  const ranked = spec.subfields
     .map(([name, pattern]) => ({
       name,
       hits: keywords.filter((k) => pattern.test(k)).length * 2 + (pattern.test(text) ? 1 : 0),
     }))
     .sort((a, b) => b.hits - a.hits);
-  return { field: best.spec.field, subfield: ranked[0].hits ? ranked[0].name : subfields[0][0] };
+  return ranked[0].hits ? ranked[0].name : null;
 }

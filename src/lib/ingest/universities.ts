@@ -49,3 +49,54 @@ export const WORLD_UNIVERSITIES = [
   "University of Cape Town", "King Abdullah University of Science and Technology",
   "University of Malaya", "Chulalongkorn University",
 ];
+
+/** Other names of a university, in lower case without "the", and the name used here. */
+const ALIASES: Record<string, string> = {
+  "university of osaka": "Osaka University",
+  "osaka daigaku": "Osaka University",
+  "tokyo daigaku": "University of Tokyo",
+  "uiversity of tokyo": "University of Tokyo",
+  "tokyo university": "University of Tokyo",
+  "kyoto daigaku": "Kyoto University",
+  "yokohama kokuritsu daigaku": "Yokohama National University",
+  // These two became one university in October 2024.
+  "tokyo institute of technology": "Institute of Science Tokyo",
+  "tokyo medical and dental university": "Institute of Science Tokyo",
+  "osaka city university": "Osaka Metropolitan University",
+  "osaka prefecture university": "Osaka Metropolitan University",
+  "okinawa institute of science and technology graduate university": "Okinawa Institute of Science and Technology",
+  "okinawa institute of science and technology school corporation": "Okinawa Institute of Science and Technology",
+  "tsukuba university": "University of Tsukuba",
+  "university of california berkeley": "UC Berkeley",
+  "university of california, berkeley": "UC Berkeley",
+  "university of california san diego": "University of California, San Diego",
+  "university of illinois at urbana-champaign": "University of Illinois Urbana-Champaign",
+  "university of illinois urbana champaign": "University of Illinois Urbana-Champaign",
+  "california institute of technology": "Caltech",
+  "university of washington seattle": "University of Washington",
+  "nanyang technological university": "Nanyang Technological University (NTU)",
+  "australian national university": "Australian National University (ANU)",
+  "korea advanced institute of science and technology": "KAIST",
+  "école polytechnique fédérale de lausanne": "EPFL",
+  "ecole polytechnique federale de lausanne": "EPFL",
+  "swiss federal institute of technology in lausanne": "EPFL",
+  "eth zürich": "ETH Zurich",
+  "eth zuerich": "ETH Zurich",
+  "eidgenössische technische hochschule zürich": "ETH Zurich",
+  "swiss federal institute of technology zurich": "ETH Zurich",
+  "swiss federal institute of technology in zurich": "ETH Zurich",
+  "imperial college": "Imperial College London",
+  "universität heidelberg": "Heidelberg University",
+  "ruprecht-karls-universität heidelberg": "Heidelberg University",
+};
+
+/** One spelling per university: "京都大学 / Kyoto University" becomes "Kyoto University". */
+export function canonicalInstitution(raw: string): string {
+  let name = raw.replace(/\s+/g, " ").trim();
+  if (/[\u3040-\u30ff\u3400-\u9fff]/.test(name)) {
+    const latin = name.replace(/[\u3040-\u30ff\u3400-\u9fff（）]+/g, " ").replace(/^[\s/|,()-]+|[\s/|,()-]+$/g, "").replace(/\s+/g, " ");
+    if (/[a-z]{4}/i.test(latin)) name = latin;
+  }
+  name = name.replace(/^the\s+(?=university|institute)/i, "");
+  return ALIASES[name.toLowerCase()] ?? name.replace(/^(?=[a-z])./, (c) => c.toUpperCase());
+}

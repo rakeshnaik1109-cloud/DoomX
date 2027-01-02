@@ -1,4 +1,5 @@
 import { getDb, inTransaction } from "./db";
+import { canonicalInstitution } from "./ingest/universities";
 import { reapplyApprovedClaims } from "./moderation";
 import { aoeToday } from "./shared/dates";
 
@@ -157,6 +158,11 @@ export function mergeDuplicateScientists(): number {
     if (keeper) merges.push([keeper, p]);
     for (const k of keys) if (!keepers.has(k)) keepers.set(k, keeper ?? p);
   }
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const merged = new Set(merges.flat().map((p) => p.id));
+  for (const [keep, drop] of pairsAcrossSources()) {
+    if (!merged.has(keep) && !merged.has(drop)) merges.push([byId.get(keep)!, byId.get(drop)!]);
+  }
 
   inTransaction(() => {
     for (const [keep, drop] of merges) {
@@ -201,6 +207,81 @@ export function mergeDuplicateScientists(): number {
     }
   });
   return merges.length;
+}
+
+interface ListedPerson {
+  id: string;
+  name: string;
+  source: string;
+  primary_field: string;
+  institution_name: string | null;
+}
+
+/** "Matthew F. Bush" and "Matthew Bush" give the same key; "M. Bush" gives none. */
+export function nameKey(name: string): string | null {
+  const words = normalizeName(name).split(" ").filter((w) => [...w].length > 1);
+  return words.length >= 2 ? words.join(" ") : null;
+}
+
+/** Gives every university one name and one record, whatever its members call it. */
+export function unifyInstitutions(): number {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT institution_name AS name, country_code AS country, institution_id AS id
+       FROM scientists WHERE institution_name IS NOT NULL`
+    )
+    .all<{ name: string; country: string; id: string | null }>();
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const key = `${row.country}|${canonicalInstitution(row.name).toLowerCase()}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  let changed = 0;
+  inTransaction(() => {
+    for (const group of groups.values()) {
+      const name = canonicalInstitution(group[0].name);
+      // Records from our own university lists ("jp:kyoto") have exact coordinates.
+      const ids = group.map((r) => r.id).filter((id): id is string => Boolean(id));
+      const id = ids.find((x) => /^[a-z]{2}:/.test(x)) ?? ids[0] ?? null;
+      for (const row of group) {
+        if (row.name === name && row.id === id) continue;
+        changed += Number(
+          db
+            .prepare(
+              `UPDATE scientists SET institution_name = ?, institution_id = ?
+               WHERE institution_name = ? AND country_code = ? AND institution_id IS ?`
+            )
+            .run(name, id, row.name, row.country, row.id).changes
+        );
+      }
+    }
+  });
+  return changed;
+}
+
+/**
+ * Someone in the ORCID registry who is also in their department's directory.
+ * Same full name, same university and same field, in two different sources.
+ */
+function pairsAcrossSources(): Array<[keep: string, drop: string]> {
+  const people = getDb()
+    .prepare(
+      `SELECT id, name, source, primary_field, institution_name FROM scientists
+       WHERE source IN ('orcid-registry', 'global-dept-directory', 'india-dept-directory')
+       ORDER BY created_at, id`
+    )
+    .all<ListedPerson>();
+  const groups = new Map<string, ListedPerson[]>();
+  for (const p of people) {
+    const name = nameKey(p.name);
+    if (!name || !p.institution_name) continue;
+    const key = [name, p.institution_name, p.primary_field].join("|");
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  return [...groups.values()]
+    .filter((g) => g.length === 2 && g[0].source !== g[1].source)
+    .map((g) => [g[0].id, g[1].id]);
 }
 
 const OFFICE_ADDRESS =
@@ -295,6 +376,7 @@ function dropUnreliableImports() {
 /** Clean-up that has to follow every import of outside data. */
 export function tidyAfterSync() {
   dropUnreliableImports();
+  unifyInstitutions();
   const merged = mergeDuplicateScientists();
   reapplyApprovedClaims();
   const sharedEmails = classifyEmails();
