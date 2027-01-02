@@ -1,0 +1,93 @@
+/* Additions for the static site, on top of src/app/globals.css. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #11151c; --bg-surface: #181e27; --bg-muted: #222a36; --bg-subtle: #2a3341;
+  --text-primary: #eef1f6; --text-secondary: #bcc5d2; --text-muted: #97a3b4;
+  --border-subtle: #2c3645; --border-strong: #455266;
+  --accent: #8db9f0; --accent-hover: #acccf5; --accent-soft: #1c2c42; --accent-border: #35507a;
+  --phd-fg: #a5c8f5; --phd-bg: #1c2c42; --postdoc-fg: #7fd6c0; --postdoc-bg: #14322c;
+  --master-fg: #f0bd7c; --master-bg: #38290f; --faculty-fg: #c5cfdd; --faculty-bg: #28313f;
+  --success-fg: #7fd6a6; --success-bg: #14321f;
+}
+[data-theme="dark"] .site-header { background: rgba(17, 21, 28, 0.94); }
+[data-theme="dark"] .page-hero { background: var(--bg-canvas); }
+[data-theme="dark"] .btn-primary, [data-theme="dark"] .btn-primary:hover:not(:disabled) { color: #0d1726; }
+[data-theme="dark"] .nav-link.active, [data-theme="dark"] .filter-chip.active { background: var(--text-primary); color: #11151c; }
+[data-theme="dark"] .brand-mark { color: #11151c; }
+
+body { overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.input:focus-visible, .select:focus-visible { outline-offset: 0; }
+.skip-link { position: absolute; inset-inline-start: -9999px; z-index: 60; padding: 10px 16px; background: var(--bg-surface); }
+.skip-link:focus { inset-inline-start: 12px; top: 12px; }
+main:focus { outline: none; }
+
+.link-reset { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: start; }
+.inline-link.link-reset { color: var(--accent); font-weight: 600; }
+.scientist-name.link-reset { font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600; }
+.card-heading { font-size: inherit; font-weight: inherit; }
+.header-actions .select { width: auto; padding: 6px 8px; }
+.btn-sm, .text-link-btn, .nav-link { min-height: 32px; }
+.btn[data-action="theme"] { min-width: 36px; }
+
+.filter-rail { display: block; max-height: calc(100vh - 110px); overflow-y: auto; }
+.filter-rail > summary { cursor: pointer; }
+.filter-body { display: flex; flex-direction: column; gap: 15px; margin-top: 15px; }
+.filter-body .text-link-btn { align-self: flex-start; }
+.check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 0.87rem; cursor: pointer; }
+.check-row input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+.help { font-size: 0.82rem; color: var(--text-muted); margin-block: 6px; }
+.sort-label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.83rem; color: var(--text-secondary); }
+.sort-label .select { width: auto; }
+.toolbar-controls { flex-wrap: wrap; }
+.cards-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.vacancy-title { margin-top: 8px; }
+[dir="rtl"] .vacancy-title { text-align: right; }
+.country-badge { white-space: nowrap; flex: none; }
+.more { display: flex; justify-content: center; margin-top: 22px; }
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.stack > section > .alert { margin-bottom: 12px; }
+.saved-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); }
+
+.tag-field, .tag-match { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); font-weight: 600; }
+.tag-new { background: var(--success-fg); color: var(--bg-surface); border-color: transparent; font-weight: 700; }
+.tag-funded { background: var(--success-bg); color: var(--success-fg); border-color: transparent; font-weight: 600; }
+.tag-urgent { background: var(--master-bg); color: var(--master-fg); border-color: transparent; font-weight: 700; }
+.alert-info { background: var(--accent-soft); color: var(--text-primary); border: 1px solid var(--accent-border); }
+
+.stats-strip { margin-bottom: 0; }
+.stat-card { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.map-panel { padding: 0; overflow: hidden; margin-bottom: 24px; }
+.map-panel svg { display: block; width: 100%; height: auto; }
+.map-panel .land { fill: var(--bg-subtle); stroke: var(--border-strong); }
+.map-panel .spot { cursor: pointer; }
+.map-panel circle { fill: var(--accent); fill-opacity: 0.78; stroke: var(--bg-surface); stroke-width: 1.5; }
+.map-panel .spot:hover circle { fill-opacity: 1; }
+
+dialog { margin: auto; width: min(780px, calc(100vw - 24px)); max-height: 90vh; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text-primary); }
+dialog::backdrop { background: rgba(10, 14, 20, 0.6); }
+.dialog-body { padding: 24px; display: flex; flex-direction: column; gap: 13px; }
+.dialog-body .page-title { font-size: 1.7rem; }
+.dialog-body .panel-title { margin: 10px 0 0; }
+.dialog-body textarea { line-height: 1.5; font-size: 0.87rem; }
+.profile-links { flex-wrap: wrap; }
+.profile-summary { color: var(--text-secondary); }
+
+#toast { position: fixed; inset-inline: 0; bottom: 24px; margin: auto; width: fit-content; max-width: calc(100vw - 32px); padding: 10px 18px; border-radius: 999px; background: var(--text-primary); color: var(--bg-canvas); font-size: 0.88rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 90; }
+#toast.show { opacity: 1; }
+
+@media (max-width: 960px) {
+  .filter-rail { position: static; max-height: none; }
+  .header-inner { flex-wrap: wrap; padding-block: 8px; gap: 8px; }
+  .nav-links { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .nav-link { white-space: nowrap; }
+}
+@media (max-width: 560px) {
+  .container { padding-inline: 14px; }
+  .page-hero { padding: 18px 0; }
+  .stats-strip { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+  .stat-card { padding: 9px 10px; }
+  .stat-value { font-size: 1.1rem; }
+  .dialog-body { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }

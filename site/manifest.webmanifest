@@ -1,0 +1,10 @@
+{
+  "name": "DoomX Academia",
+  "short_name": "DoomX",
+  "description": "Professors and open research positions worldwide",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#1b4d89",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

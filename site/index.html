@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>DoomX Academia – professors and open research positions worldwide</title>
+<meta name="description" content="Search professors and research groups worldwide, with open PhD, postdoc, Master and faculty positions checked every 6 hours.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DoomX Academia">
+<meta property="og:description" content="Professors and open research positions worldwide, checked every 6 hours.">
+<meta name="theme-color" content="#1b4d89">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="alternate" type="application/rss+xml" title="All openings" href="./feeds/all.xml">
+<link rel="preload" href="./data.json" as="fetch" crossorigin="anonymous">
+<link rel="stylesheet" href="./styles.css">
+<script src="./app.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <main class="main-content"><div class="container"><p class="panel" role="status">Loading…</p></div></main>
+</div>
+<noscript><p class="container panel">This directory needs JavaScript. New openings are also available as an <a class="inline-link" href="./feeds/all.xml">RSS feed</a>.</p></noscript>
+<dialog id="profile" aria-labelledby="profile-name"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
