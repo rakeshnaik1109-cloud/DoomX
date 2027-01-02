@@ -25,7 +25,7 @@ const FIELDS: Array<{ field: string; department: RegExp; topics: RegExp; subfiel
     topics: /machine learning|deep learning|artificial intelligence|algorithm|software|comput(?:er|ing)|robot|data (?:mining|science|base)|neural network|natural language|cryptograph|security|human[- ]computer|機械学習|人工知能|情報|ロボット/i,
     subfields: [
       ["Artificial Intelligence & Machine Learning", /machine learning|deep learning|artificial intell|natural language|data mining|機械学習|人工知能/i],
-      ["Computer Vision & Robotics", /vision|robot|image processing|graphics|ロボット|画像/i],
+      ["Computer Vision & Robotics", /\bvision|robot|image processing|graphics|ロボット|画像/i],
       ["Cryptography & Security", /cryptograph|security|privacy|暗号/i],
       ["Systems & Distributed Computing", /distributed|operating system|network|cloud|database|high performance|architecture|software/i],
       ["Human-Computer Interaction", /human[- ]computer|interaction|visuali[sz]ation|virtual reality|ubiquitous/i],

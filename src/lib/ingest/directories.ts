@@ -75,10 +75,13 @@ const HOKKAIDO = uni("jp:hokkaido", "Hokkaido University", "Sapporo", "Japan", 4
 const TSUKUBA = uni("jp:tsukuba", "University of Tsukuba", "Tsukuba", "Japan", 36.1107, 140.1014, "https://www.tsukuba.ac.jp/en/");
 const KEIO = uni("jp:keio", "Keio University", "Yokohama", "Japan", 35.5555, 139.6547, "https://www.keio.ac.jp/en/");
 const TUS = uni("jp:tus", "Tokyo University of Science", "Tokyo", "Japan", 35.6994, 139.7414, "https://www.tus.ac.jp/en/");
+const NII = uni("jp:nii", "National Institute of Informatics", "Tokyo", "Japan", 35.6926, 139.7583, "https://www.nii.ac.jp/en/");
+const HIROSHIMA = uni("jp:hiroshima", "Hiroshima University", "Higashihiroshima", "Japan", 34.4026, 132.7134, "https://www.hiroshima-u.ac.jp/en");
 const KINDAI = uni("jp:kindai", "Kindai University", "Higashiosaka", "Japan", 34.6512, 135.5889, "https://www.kindai.ac.jp/english/");
 const OIST = uni("jp:oist", "Okinawa Institute of Science and Technology", "Onna, Okinawa", "Japan", 26.4626, 127.8313, "https://www.oist.jp/");
 
 const MIT = uni("us:mit", "Massachusetts Institute of Technology", "Cambridge, MA", "United States", 42.3601, -71.0942, "https://www.mit.edu/");
+const CORNELL = uni("us:cornell", "Cornell University", "Ithaca", "United States", 42.4534, -76.4735, "https://www.cornell.edu/");
 const PRINCETON = uni("us:princeton", "Princeton University", "Princeton", "United States", 40.3431, -74.6551, "https://www.princeton.edu/");
 const ILLINOIS = uni("us:illinois", "University of Illinois Urbana-Champaign", "Urbana", "United States", 40.102, -88.2272, "https://illinois.edu/");
 const UCSD = uni("us:ucsd", "University of California, San Diego", "La Jolla", "United States", 32.8801, -117.234, "https://ucsd.edu/");
@@ -105,8 +108,35 @@ const EARTH = "Earth & Climate Science";
 
 const H = (n: string) => new RegExp(`<h${n}[^>]*>([\\s\\S]*?)</h${n}>`, "i");
 
+// Three lists on one page, one for each rank.
+const kyotoMaths = (title: string, from: RegExp): Directory => ({
+  at: KYOTO, url: "https://www.math.kyoto-u.ac.jp/en/people/faculty", field: MATHS,
+  from, to: "<h2>", card: "<li>", name: /display-name-en">([\s\S]*?)<\/a>/i, title, topics: /specialty-area-en">([\s\S]*?)<\/div>\s*<\/div>/i,
+});
+
+const hiroshima = (program: string, field: string): Directory => ({
+  at: HIROSHIMA, url: `https://www.hiroshima-u.ac.jp/en/adse/staff/${program}`, field,
+  card: /<li[^>]*>(?=(?:<[^>]+>)*[^<]*(?:Prof|Lecturer))/, name: /(<a[\s\S]*?<\/a>)/i, title: /^([\s\S]*?)<a/i,
+});
+
 export const DIRECTORIES: Directory[] = [
   // Japan
+  kyotoMaths("Professor", /<h2>\s*professor/i),
+  kyotoMaths("Associate Professor", /<h2>\s*associate professor/i),
+  kyotoMaths("Assistant Professor", /<h2>\s*assistant professor/i),
+  ...[1, 2, 3, 4, 5, 6, 7].map((n): Directory => ({
+    at: NAGOYA, url: `https://www.math.nagoya-u.ac.jp/en/people/faculty-0${n}.html`, field: MATHS,
+    card: '<th colspan="3" class="name">', name: /^([\s\S]*?)<\/a>/i, title: /class="position">([\s\S]*?)<\/span>/i,
+  })),
+  { at: NII, url: "https://www.nii.ac.jp/en/faculty/list/professors", field: COMPUTING, familyFirst: true,
+    card: /<li>(?=<a href="\/en\/faculty\/)/, name: /^(<a[\s\S]*?<\/a>)/i, title: /<br[^>]*>\s*\(([^,)]*)/i, topics: /<br[^>]*>\s*\([^,)]*,([^)]*)\)/i },
+  hiroshima("physics", PHYSICS),
+  hiroshima("quantum-matter", PHYSICS),
+  hiroshima("chemistry", CHEMISTRY),
+  hiroshima("applied-chemistry", CHEMISTRY),
+  hiroshima("mathematics", MATHS),
+  hiroshima("informatics-and-data-science", COMPUTING),
+  hiroshima("earth-and-planetary-systems-science", EARTH),
   { at: TOKYO, url: "https://www.i.u-tokyo.ac.jp/edu/course/cs/members_e.shtml", field: COMPUTING,
     card: "<tr", name: /<td[^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i, title: /<td[^>]*>([\s\S]*?)<a/i, topics: /<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i },
   { at: TOKYO, url: "https://www.icrr.u-tokyo.ac.jp/en/staffs/", field: PHYSICS,
@@ -162,6 +192,8 @@ export const DIRECTORIES: Directory[] = [
     card: "<article", name: H("3"), title: /faculty-tease__role[^>]*>([\s\S]*?)<\/span>/i, topics: /faculty-tease__summary">([\s\S]*?)<\/p>/i },
   { at: MIT, url: "https://www.eecs.mit.edu/role/faculty/", field: COMPUTING,
     card: '<a class="people-index-image"', name: H("5"), title: /<\/h5>\s*<p>([\s\S]*?)<\/p>/i, topics: /people-research">([\s\S]*?)<\/div>/i },
+  { at: CORNELL, url: "https://physics.cornell.edu/faculty", field: PHYSICS,
+    card: '<article class="person-card"', name: H("2"), title: /class="person-title">([\s\S]*?)<\/p>/i, topics: /class="person-departments">([\s\S]*?)<\/p>/i },
   { at: PRINCETON, url: "https://www.cs.princeton.edu/people/faculty", field: COMPUTING,
     card: '<div class="custom_card">', name: H("3"), title: /class="position">([\s\S]*?)<\/div>/i, topics: /class="research_areas">([\s\S]*?)<\/div>/i },
   { at: PRINCETON, url: "https://www.math.princeton.edu/people", field: MATHS,

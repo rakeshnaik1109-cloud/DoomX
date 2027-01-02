@@ -81,16 +81,6 @@ const GLOBAL_INSTITUTES: Record<string, GlobalInstituteSpec> = {
     lng: -72.9223,
     website: "https://physics.yale.edu",
   },
-  cornell: {
-    id: "us:cornell",
-    name: "Cornell University",
-    city: "Ithaca",
-    country: "United States",
-    country_code: "US",
-    lat: 42.4534,
-    lng: -76.4735,
-    website: "https://physics.cornell.edu",
-  },
   berkeley: {
     id: "us:uc-berkeley",
     name: "UC Berkeley",
@@ -348,36 +338,6 @@ async function scrapeYalePhysics(): Promise<GlobalFacultyRecord[]> {
       researchTopics: titleStr.slice(0, 220) || null,
       field: "Physics",
       subfield: mapPhysSubfield(titleStr),
-    });
-  }
-  return results;
-}
-
-async function scrapeCornellPhysics(): Promise<GlobalFacultyRecord[]> {
-  const html = await fetchText("https://physics.cornell.edu/faculty", 18000, 1);
-  if (!html) return [];
-  const results: GlobalFacultyRecord[] = [];
-  const seen = new Set<string>();
-  const cards = html.split('<article class="person-card"').slice(1);
-  for (const card of cards) {
-    const linkMatch = card.match(/<h2[^>]*>\s*<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-    const titleMatch = card.match(/<p class="person-title">([\s\S]*?)<\/p>/i);
-    const deptMatch = card.match(/<p class="person-departments">([\s\S]*?)<\/p>/i);
-    if (!linkMatch) continue;
-    const name = toTitleCase(stripHtml(linkMatch[2]));
-    if (!name || name.length < 3 || seen.has(name)) continue;
-    seen.add(name);
-    const facUrl = new URL(linkMatch[1].trim(), "https://physics.cornell.edu").href;
-    const topics = stripHtml(deptMatch?.[1] || "");
-    results.push({
-      name,
-      title: normalizeTitle(titleMatch?.[1] || "Professor"),
-      email: null,
-      facultyUrl: facUrl,
-      labUrl: facUrl,
-      researchTopics: topics || null,
-      field: "Physics",
-      subfield: mapPhysSubfield(topics),
     });
   }
   return results;
@@ -796,7 +756,6 @@ export async function syncGlobalUniversityFaculty(): Promise<{
     ],
     [GLOBAL_INSTITUTES.caltech, scrapeCaltechPMA],
     [GLOBAL_INSTITUTES.yale, scrapeYalePhysics],
-    [GLOBAL_INSTITUTES.cornell, scrapeCornellPhysics],
     [GLOBAL_INSTITUTES.berkeley, scrapeBerkeleyCS],
     [
       GLOBAL_INSTITUTES.cambridge,
