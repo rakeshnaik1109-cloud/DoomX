@@ -140,7 +140,7 @@ export const DIRECTORIES: Directory[] = [
   { at: TSUKUBA, url: "https://www.cs.tsukuba.ac.jp/english/faculties.html", field: COMPUTING, familyFirst: true,
     from: 'id="1"', to: /Visiting Professors|id="2"/, card: "<th", name: /(<a[\s\S]*?<\/a>)/i, title: "Faculty member", topics: /<td[^>]*>([\s\S]*?)<\/td>/i },
   { at: KEIO, url: "https://www.keio.ac.jp/en/st/faculty/",
-    pages: 20, firstPage: 1,
+    pages: 50, firstPage: 1,
     card: /(?=<a class="_cardBase)/, name: H("2"), title: /_affiliations[^>]*>([\s\S]*?)(?:\/|<\/div>)/i, topics: /_fields[^>]*>\s*(?:Specialty\s*:)?([\s\S]*?)<\/div>/i, department: /_affiliations[^>]*>([\s\S]*?)(?:\/|<\/div>)/i },
   { at: TUS, url: "https://www.tus.ac.jp/en/grad/ri/phy.html", field: PHYSICS, familyFirst: true,
     card: /<tr[^>]*>/, name: /(<a[^>]*RIJIA[\s\S]*?<\/a>)/i, title: /RIJIA[\s\S]*?<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i, topics: /RIJIA[\s\S]*?<\/td>\s*<td[^>]*>[\s\S]*?<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i },
@@ -206,7 +206,7 @@ export const DIRECTORIES: Directory[] = [
     card: '<td class="name">', name: /^([\s\S]*?)<\/td>/i, title: "Academic staff" },
   { at: CAMBRIDGE, url: "https://www.dpmms.cam.ac.uk/people/academic", field: MATHS,
     card: "<div class='staff-teaser-title'>", name: /^([\s\S]*?)<\/a>/i, title: "Academic staff", topics: /field-research-group[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/i },
-  { at: OXFORD, url: "https://www.physics.ox.ac.uk/our-people", pages: 45, field: PHYSICS,
+  { at: OXFORD, url: "https://www.physics.ox.ac.uk/our-people", pages: 90, field: PHYSICS,
     card: '<article class="profile', name: /hrf-name[^>]*>([\s\S]*?)<\/div>/i, title: /job-title-output[^>]*>([\s\S]*?)<\/div>/i },
   { at: OXFORD, url: "https://www.cs.ox.ac.uk/people/faculty.html", field: COMPUTING,
     card: '<li itemscope="itemscope"', name: /itemprop="name">([\s\S]*?)<\/span>/i, title: /list-unbulleted-extra">([\s\S]*?)<\/span>/i },
@@ -248,6 +248,7 @@ const capitalise = (word: string) =>
 
 export function personName(raw: string, familyFirst = false): string | null {
   let name = stripHtml(raw)
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
     .replace(/[*☆†‡]/g, " ")
     .replace(/[（(［\[【][^)）\]］】]*[)）\]］】]/g, " ")
     .replace(/[\u3040-\u30ff\u3400-\u9fff]+/g, " ")
@@ -337,7 +338,7 @@ export function readDirectory(spec: Directory, html: string, pageUrl = spec.url)
       .replace(/^(?:[\s,:;]|Research(?: areas?)?:|More details)+|[\s,;]+$/gi, "")
       .replace(/(?:\s*,\s*)+/g, ", ")
       .slice(0, 300);
-    const words = topics.split(/[,;/]/).map((t) => t.trim()).filter(Boolean);
+    const words = [...new Set(topics.split(/[,;/]/).map((t) => t.trim()).filter(Boolean))];
     const found = spec.field
       ? { field: spec.field, subfield: subfieldOf(spec.field, words) }
       : classifyResearcher(spec.department ? stripHtml(first(spec.department, card)) : topics, words, 1);
@@ -352,7 +353,15 @@ export function readDirectory(spec: Directory, html: string, pageUrl = spec.url)
       ...found,
     });
   }
-  return [...people.values()];
+  // The same address on several cards is a copying mistake on their page:
+  // it belongs to the person whose name is in it.
+  const list = [...people.values()];
+  for (const p of list) {
+    const others = list.some((o) => o !== p && p.email && o.email === p.email);
+    const local = p.email?.split("@")[0].toLowerCase() ?? "";
+    if (others && !p.name.toLowerCase().split(/[\s-]+/).some((w) => w.length > 2 && local.includes(w))) p.email = null;
+  }
+  return list;
 }
 
 function personalEmail(raw: string): string | null {

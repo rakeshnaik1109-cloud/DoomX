@@ -97,6 +97,6 @@ export function canonicalInstitution(raw: string): string {
     const latin = name.replace(/[\u3040-\u30ff\u3400-\u9fff（）]+/g, " ").replace(/^[\s/|,()-]+|[\s/|,()-]+$/g, "").replace(/\s+/g, " ");
     if (/[a-z]{4}/i.test(latin)) name = latin;
   }
-  name = name.replace(/^the\s+(?=university|institute)/i, "");
+  name = name.replace(/\s*[（(][A-Z][A-Za-z]{1,7}[）)]$/, "").replace(/^the\s+(?=university|institute)/i, "");
   return ALIASES[name.toLowerCase()] ?? name.replace(/^(?=[a-z])./, (c) => c.toUpperCase());
 }
