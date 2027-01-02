@@ -671,24 +671,28 @@ function shell(): string {
       <button type="button" class="btn btn-secondary btn-sm" data-action="theme" aria-label="${esc(t("theme"))}" title="${esc(t("theme"))}"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
     </div>
   </div></header>
+  <main id="content" tabindex="-1">
   <section class="page-hero"><div class="container">
     <h1 class="page-title">${esc(t("title"))}</h1>
     <p class="page-subtitle">${esc(t("subtitle"))}</p>
     <dl class="stats-strip">${stats.map(([n, label]) => `<div class="stat-card"><dt class="stat-label">${esc(label)}</dt><dd class="stat-value">${number(n)}</dd></div>`).join("")}</dl>
   </div></section>
-  <main class="main-content" id="content" tabindex="-1"><div class="container" id="view"></div></main>
+  <div class="main-content"><div class="container" id="view"></div></div>
+  </main>
   <footer class="site-footer"><div class="container footer-inner">
     <span>${esc(t("updated"))}: ${esc(new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generatedAt)))}</span>
     <span class="card-links"><a class="inline-link" href="./feeds/all.xml">${esc(t("rss"))}</a>${external("https://github.com/rakeshnaik1109-cloud/DoomX", "GitHub")}</span>
   </div></footer>`;
 }
 
+const heading = (key: string) => `<h2 class="sr-only">${esc(t(key))}</h2>`;
+
 function renderView() {
   const view = $("view")!;
   if (tab === "scientists" || tab === "vacancies") {
-    view.innerHTML = `<div class="explorer-layout">${filterPanel()}<section id="results">${resultsPane()}</section></div>`;
-  } else if (tab === "countries") view.innerHTML = countriesTab();
-  else if (tab === "updates") view.innerHTML = updatesTab();
+    view.innerHTML = `<div class="explorer-layout">${filterPanel()}<section id="results" aria-labelledby="results-title"><h2 class="sr-only" id="results-title">${esc(t("results"))}</h2><div id="results-body">${resultsPane()}</div></section></div>`;
+  } else if (tab === "countries") view.innerHTML = heading("tab_countries") + countriesTab();
+  else if (tab === "updates") view.innerHTML = heading("tab_updates") + updatesTab();
   else view.innerHTML = savedTab();
 }
 
@@ -705,7 +709,7 @@ function render() {
 }
 
 function renderResults() {
-  const pane = $("results");
+  const pane = $("results-body");
   if (pane) pane.innerHTML = resultsPane();
 }
 

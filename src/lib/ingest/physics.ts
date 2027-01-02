@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { fetchJson } from "../net/json-api";
 import { getDb } from "../db";
 import { housekeeping, tidyAfterSync } from "../maintenance";
 import {
@@ -76,26 +77,6 @@ const REGION_TO_FALLBACK_COUNTRY: Record<string, { country: string; code: string
   Australasia: { country: "Australia", code: "AU" },
   Africa: { country: "South Africa", code: "ZA" },
 };
-
-async function fetchJson<T>(url: string, timeoutMs = 12000): Promise<T | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "DoomX-Academia/0.1 (global-scientist-directory)",
-      },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -184,14 +165,40 @@ export interface SyncSummary {
   source: string;
 }
 
-export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
+/** Most INSPIRE listings are physics; some are purely computing, maths or biology. */
+function fieldOfJob(categories: string[]): { field: string; subfield: string } | null {
+  const outside = categories.map((c) => c.toLowerCase().split(".")[0]);
+  if (!outside.length) return null;
+  if (outside.every((c) => c === "cs" || c === "stat")) {
+    return { field: "Computer Science", subfield: "Artificial Intelligence & Machine Learning" };
+  }
+  if (outside.every((c) => c === "math")) {
+    return { field: "Mathematics", subfield: "Pure Mathematics & Algebra" };
+  }
+  if (outside.every((c) => c === "q-bio")) {
+    return { field: "Biology & Life Sciences", subfield: "Genomics & Bioinformatics" };
+  }
+  return null;
+}
+
+/** INSPIRE career stages of people who lead or belong to the permanent staff. */
+const STAFF_RANKS: Record<string, string> = {
+  SENIOR: "Professor / Senior Researcher",
+  JUNIOR: "Assistant Professor / Junior Researcher",
+  STAFF: "Staff Scientist",
+};
+
+/** `quick` loads only the newest listings, for the first start of the app. */
+export async function syncPhysicsFromOpenSources(
+  options: { quick?: boolean } = {}
+): Promise<SyncSummary> {
   const db = getDb();
   const now = new Date().toISOString();
   const runId = `sync_${Date.now()}`;
 
   db.prepare(
     `INSERT INTO sync_runs (id, source, status, started_at) VALUES (?, ?, ?, ?)`
-  ).run(runId, "inspire-hep+orcid", "running", now);
+  ).run(runId, "inspire-hep", "running", now);
 
   let scientistsAdded = 0;
   let vacanciesAdded = 0;
@@ -244,12 +251,14 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       title, degree_level, field, subfield, country, country_code, city,
       region, description, funding_info, deadline, apply_url, source_url,
       contact_email, status, source, detected_at, updated_at, last_seen_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Physics', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
       strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     ON CONFLICT(id) DO UPDATE SET
       scientist_id = COALESCE(excluded.scientist_id, vacancies.scientist_id),
       scientist_name = COALESCE(excluded.scientist_name, vacancies.scientist_name),
       title = excluded.title,
+      field = excluded.field,
+      subfield = excluded.subfield,
       description = excluded.description,
       deadline = excluded.deadline,
       apply_url = excluded.apply_url,
@@ -278,6 +287,11 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
     }
   >();
 
+  const recentInstitution = db.prepare(
+    `SELECT id, name, country, country_code, city, website_url FROM institutions
+     WHERE id = ? AND updated_at > ?`
+  );
+
   async function resolveInspireInstitution(
     inspireInstId: string | null,
     fallbackName: string,
@@ -288,6 +302,19 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
     }
 
     if (inspireInstId) {
+      // Institutes hardly change: ask again only once a month.
+      const saved = recentInstitution.get<{
+        id: string;
+        name: string;
+        country: string;
+        country_code: string;
+        city: string | null;
+        website_url: string | null;
+      }>(`inspire:${inspireInstId}`, new Date(Date.now() - 30 * 86_400_000).toISOString());
+      if (saved) {
+        instCache.set(inspireInstId, saved);
+        return saved;
+      }
       const data = await fetchJson<InspireHit<InspireInstitutionMeta>>(
         `https://inspirehep.net/api/institutions/${inspireInstId}`
       );
@@ -371,27 +398,17 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
   }
 
   try {
-    // 1. Fetch open Physics jobs across general + PHD + MASTER + POSTDOC from INSPIRE-HEP
-    const jobFeedUrls = [
-      "https://inspirehep.net/api/jobs?status=open&size=45&sort=mostrecent",
-      "https://inspirehep.net/api/jobs?status=open&ranks=PHD&size=30&sort=mostrecent",
-      "https://inspirehep.net/api/jobs?status=open&ranks=MASTER&size=20&sort=mostrecent",
-      "https://inspirehep.net/api/jobs?status=open&ranks=POSTDOC&size=30&sort=mostrecent",
-    ];
-
-    const jobResponses = await Promise.all(
-      jobFeedUrls.map((u) =>
-        fetchJson<{ hits?: { hits?: InspireHit<InspireJobMeta>[] } }>(u, 15000)
-      )
-    );
-
+    // 1. Every open job listed on INSPIRE
+    const pageSize = options.quick ? 60 : 100;
     const jobMap = new Map<string, InspireHit<InspireJobMeta>>();
-    for (const resp of jobResponses) {
-      for (const hit of resp?.hits?.hits || []) {
-        if (!jobMap.has(hit.id)) {
-          jobMap.set(hit.id, hit);
-        }
-      }
+    for (let page = 1; page <= (options.quick ? 1 : 12); page++) {
+      const resp = await fetchJson<{ hits?: { total?: number; hits?: InspireHit<InspireJobMeta>[] } }>(
+        `https://inspirehep.net/api/jobs?status=open&size=${pageSize}&page=${page}&sort=mostrecent`,
+        25_000
+      );
+      const hits = resp?.hits?.hits ?? [];
+      for (const hit of hits) jobMap.set(hit.id, hit);
+      if (hits.length < pageSize) break;
     }
 
     const jobs = Array.from(jobMap.values());
@@ -436,7 +453,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
     }
 
     const authorMetaMap = new Map<string, InspireHit<InspireAuthorMeta>>();
-    await mapWithConcurrency(Array.from(contactRefs.values()).slice(0, 45), 6, async (c) => {
+    await mapWithConcurrency(Array.from(contactRefs.values()).slice(0, options.quick ? 40 : 400), 6, async (c) => {
       const author = await fetchJson<InspireHit<InspireAuthorMeta>>(
         `https://inspirehep.net/api/authors/${c.authorId}`
       );
@@ -455,7 +472,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       );
 
       const subfields = mapArxivCategoriesToSubfields(m.arxiv_categories || []);
-      const primarySubfield = subfields[0] || "High Energy & Particle Physics";
+      const other = fieldOfJob(m.arxiv_categories || []);
+      const field = other?.field ?? "Physics";
+      const primarySubfield = other?.subfield ?? subfields[0] ?? "High Energy & Particle Physics";
       const cleanDesc = stripHtml(m.description || m.position || "");
       const degreeLevels = mapInspireRanksToDegreeLevels(
         m.ranks || [],
@@ -499,7 +518,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         upsertScientist.run(
           scientistId,
           name,
-          "Principal Investigator",
+          "Group Contact",
           JSON.stringify(authorSubfields),
           JSON.stringify(am.arxiv_categories || m.arxiv_categories || []),
           instResolved.id,
@@ -559,7 +578,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           null,
           contact?.email || null,
           announcementUrl,
-          announcementUrl,
+          null, // the announcement is not this person's lab page
           `Supervising contact for ${primarySubfield} openings at ${instResolved.name}.`,
           0,
           0,
@@ -606,6 +625,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           instResolved.name,
           m.position || `${lvl} Position in ${primarySubfield}`,
           lvl,
+          field,
           primarySubfield,
           instResolved.country,
           instResolved.country_code,
@@ -638,7 +658,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
 
     const authorLists = await mapWithConcurrency(authorQueries, 3, async (q) =>
       fetchJson<{ hits?: { hits?: InspireHit<InspireAuthorMeta>[] } }>(
-        `https://inspirehep.net/api/authors?size=12&sort=mostrecent&q=${encodeURIComponent(q)}`,
+        `https://inspirehep.net/api/authors?size=${options.quick ? 12 : 60}&sort=mostrecent&q=${encodeURIComponent(q)}`,
         12000
       )
     );
@@ -647,9 +667,11 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
     const extraAuthors: InspireHit<InspireAuthorMeta>[] = [];
     for (const list of authorLists) {
       for (const hit of list?.hits?.hits || []) {
+        const currentPos = hit.metadata.positions?.find((p) => p.current);
+        // Students and postdocs do not hire, and a page or address is needed to reach the rest.
+        if (!STAFF_RANKS[currentPos?.rank ?? ""]) continue;
+        if (!hit.metadata.urls?.length && !hit.metadata.email_addresses?.length) continue;
         extraAuthors.push(hit);
-        const currentPos =
-          hit.metadata.positions?.find((p) => p.current) || hit.metadata.positions?.[0];
         const instId = extractInspireIdFromRef(currentPos?.record?.$ref);
         if (instId && !instCache.has(instId)) {
           extraInstRefs.set(instId, currentPos?.institution || "Physics Department");
@@ -657,7 +679,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       }
     }
 
-    await mapWithConcurrency(Array.from(extraInstRefs.entries()).slice(0, 35), 6, async ([id, name]) => {
+    await mapWithConcurrency(Array.from(extraInstRefs.entries()), 6, async ([id, name]) => {
       await resolveInspireInstitution(id, name);
     });
 
@@ -666,7 +688,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       const rawName = m.name?.preferred_name || m.name?.value;
       if (!rawName) continue;
       const name = cleanAuthorName(rawName);
-      const currentPos = m.positions?.find((p) => p.current) || m.positions?.[0];
+      const currentPos = m.positions?.find((p) => p.current);
       const instId = extractInspireIdFromRef(currentPos?.record?.$ref);
       const instResolved = await resolveInspireInstitution(
         instId,
@@ -684,7 +706,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       upsertScientist.run(
         scientistId,
         name,
-        currentPos?.rank ? cleanAuthorName(currentPos.rank) : "Research Physicist",
+        STAFF_RANKS[currentPos?.rank ?? ""],
         JSON.stringify(subfields),
         JSON.stringify(m.arxiv_categories || []),
         instResolved.id,
@@ -713,75 +735,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
 
     }
 
-    // 3. Enrich with ORCID global Physics researchers (ORCID kept in orcid column only)
-    const orcidTopics = [
-      { q: "quantum optics", subfield: "Optics, Photonics & Lasers" },
-      { q: "condensed matter physics", subfield: "Condensed Matter & Materials" },
-      { q: "biophysics soft matter", subfield: "Biophysics & Soft Matter" },
-      { q: "plasma physics fusion", subfield: "Plasma & Accelerator Physics" },
-    ];
-
-    const orcidResults = await mapWithConcurrency(orcidTopics, 2, async (topic) => {
-      const data = await fetchJson<{
-        "expanded-result"?: Array<{
-          "orcid-id": string;
-          "given-names"?: string;
-          "family-names"?: string;
-          "institution-name"?: string[];
-        }>;
-      }>(
-        `https://pub.orcid.org/v3.0/expanded-search/?q=${encodeURIComponent(topic.q)}&rows=8`,
-        10000
-      );
-      return { topic, rows: data?.["expanded-result"] || [] };
-    });
-
-    for (const { topic, rows } of orcidResults) {
-      for (const row of rows) {
-        const orcidId = row["orcid-id"];
-        const fullName = `${row["given-names"] || ""} ${row["family-names"] || ""}`.trim();
-        const instName = row["institution-name"]?.[0];
-        if (!orcidId || !fullName || !instName) continue;
-
-        const inferred = inferCountryFromName(instName);
-        if (inferred.code === "UN") continue;
-
-        const instResolved = await resolveInspireInstitution(null, instName);
-        const scientistId = `orcid:${orcidId}`;
-
-        upsertScientist.run(
-          scientistId,
-          fullName,
-          "Research Scientist",
-          JSON.stringify([topic.subfield]),
-          JSON.stringify([]),
-          instResolved.id,
-          instResolved.name,
-          instResolved.country,
-          instResolved.country_code,
-          instResolved.city,
-          orcidId,
-          null,
-          null,
-          null,
-          null,
-          null,
-          `ORCID-verified researcher in ${topic.subfield} at ${instResolved.name}.`,
-          0,
-          0,
-          null,
-          null,
-          "pending",
-          crypto.createHash("sha1").update(scientistId).digest("hex").slice(0, 16),
-          "orcid",
-          now,
-          now
-        );
-        scientistsAdded++;
-      }
-    }
-
-    // 4. Ingest Indian Physics faculty & lab webpages (IISc, IITs, IISERs, NISER, NITs, RRI)
+    // 3. Ingest Indian Physics faculty & lab webpages (IISc, IITs, IISERs, NISER, NITs, RRI)
     const { syncIndianPhysicsFaculty } = await import("./india-physics");
     const indiaRes = await syncIndianPhysicsFaculty();
     scientistsAdded += indiaRes.professorsAdded;
@@ -801,7 +755,7 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       scientistsAdded,
       vacanciesAdded,
       institutionsAdded,
-      source: "inspire-hep+orcid+india-dept-directory",
+      source: "inspire-hep+india-dept-directory",
     };
   } catch (err) {
     db.prepare(
@@ -827,7 +781,7 @@ export async function ensureSeeded(): Promise<void> {
   }
 
   if (!seedPromise) {
-    seedPromise = syncPhysicsFromOpenSources()
+    seedPromise = syncPhysicsFromOpenSources({ quick: true })
       .then(() => void tidyAfterSync())
       .finally(() => {
         seedPromise = null;

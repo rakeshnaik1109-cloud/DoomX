@@ -275,8 +275,26 @@ export function trimHistory(now: Date = new Date()) {
   );
 }
 
+/** Removes what earlier versions stored from sources that turned out unreliable. */
+function dropUnreliableImports() {
+  const db = getDb();
+  // Now imported once each as "inspire-job:…".
+  db.prepare(`DELETE FROM vacancies WHERE id LIKE 'inspire-mf:%'`).run();
+  // Guessed titles, and no way to reach the person.
+  db.prepare(
+    `DELETE FROM scientists WHERE source IN ('orcid', 'orcid+ror', 'europepmc+ror', 'inspire-hep+ror')
+       AND id NOT IN (SELECT scientist_id FROM vacancies WHERE scientist_id IS NOT NULL)`
+  ).run();
+  // A job advert or the front page of a university is not somebody's lab page.
+  db.prepare(
+    `UPDATE scientists SET lab_url = NULL WHERE lab_url IS NOT NULL AND (id LIKE 'contact:%'
+       OR RTRIM(lab_url, '/') IN (SELECT RTRIM(website_url, '/') FROM institutions WHERE website_url IS NOT NULL))`
+  ).run();
+}
+
 /** Clean-up that has to follow every import of outside data. */
 export function tidyAfterSync() {
+  dropUnreliableImports();
   const merged = mergeDuplicateScientists();
   reapplyApprovedClaims();
   const sharedEmails = classifyEmails();
