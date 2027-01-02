@@ -2,12 +2,14 @@ import crypto from "node:crypto";
 import { getDb } from "../db";
 import { fetchJson } from "../net/json-api";
 import { isPublicHttpUrl } from "../net/safe-fetch";
+import { classifyResearcher } from "./classify";
+import { JAPANESE_UNIVERSITIES, WORLD_UNIVERSITIES } from "./universities";
 import { COUNTRY_CENTROIDS, isDirectFacultyOrLabUrl } from "../physics-taxonomy";
 
 /**
  * Group leaders from the public ORCID registry, in every country. People enter
- * their own job, employer and website there, so nothing has to be guessed.
- * Only current faculty and group leaders who can be reached are kept.
+ * their own job, employer and topics there, so nothing has to be guessed.
+ * Only current faculty and group leaders are kept.
  */
 
 const TOPICS: Array<[field: string, subfield: string, keywords: string[]]> = [
@@ -215,88 +217,141 @@ async function inParallel<T>(items: T[], workers: number, run: (item: T) => Prom
 
 export interface OrcidOptions {
   field?: string;
+  /** Most profiles to look at per run. ORCID allows 25,000 requests a day. */
+  budget?: number;
   /** Search terms per run; the next run continues with the following ones. */
-  searches?: number;
-  rows?: number;
+  topics?: number;
+  universities?: string[];
+  pageSize?: number;
   maxPeople?: number;
   now?: Date;
   lookup?: <T>(url: string) => Promise<T | null>;
 }
+
+interface Candidate {
+  orcid: string;
+  name: string;
+  /** Known from the search term; otherwise worked out from the profile. */
+  topic?: { field: string; subfield: string };
+}
+
+const API = "https://pub.orcid.org/v3.0";
 
 export async function syncOrcidResearchers(options: OrcidOptions = {}) {
   const db = getDb();
   const lookup = options.lookup ?? (<T>(url: string) => fetchJson<T>(url, 15_000));
   const now = options.now ?? new Date();
   const stamp = now.toISOString();
-  const api = "https://pub.orcid.org/v3.0";
-  const rows = options.rows ?? 80;
-  const result = { examined: 0, added: 0, rechecked: 0, removed: 0 };
+  const pageSize = options.pageSize ?? 100;
+  const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
+  const result = { examined: 0, added: 0, rechecked: 0, removed: 0, universitiesDone: 0 };
 
-  /** True if kept, false if the person has no current senior post or no contact, null if unknown. */
-  async function check(person: Found): Promise<boolean | null> {
-    const jobs = await lookup<EmploymentsResponse>(`${api}/${person.orcid}/employments`);
+  /** True if kept, false if not suitable, null if the service did not answer. */
+  async function check(person: Candidate): Promise<boolean | null> {
+    const jobs = await lookup<EmploymentsResponse>(`${API}/${person.orcid}/employments`);
     if (!jobs) return null;
     const post = currentPost(jobs);
     if (!post) return false;
-    const data = await lookup<PersonResponse>(`${api}/${person.orcid}/person`);
+    const data = await lookup<PersonResponse>(`${API}/${person.orcid}/person`);
     if (!data) return null;
     const details = personDetails(data);
-    if (!details.websites.length && !details.email) return false;
-    save(person, post, details, stamp);
+    const topic = person.topic ?? classifyResearcher(post.department, details.keywords);
+    if (!topic || (options.field && topic.field !== options.field)) return false;
+    // A profile needs a way to reach the person, or at least their topics.
+    if (!details.websites.length && !details.email && details.keywords.length < 2) return false;
+    save({ orcid: person.orcid, name: person.name, ...topic }, post, details, stamp);
     return true;
   }
 
-  const total = db
-    .prepare(`SELECT COUNT(*) AS n FROM scientists WHERE source = 'orcid-registry'`)
-    .get<{ n: number }>()!.n;
-  if (total < (options.maxPeople ?? 6000)) {
-    const terms = [0, 1].flatMap((i) =>
-      TOPICS.filter(([field]) => !options.field || field === options.field).map(
-        ([field, subfield, keywords]) => ({ field, subfield, keyword: keywords[i] })
-      )
-    );
-    const searches = Math.min(options.searches ?? 16, terms.length);
-    const first = Math.floor(now.getTime() / (6 * 3600_000)) * searches;
-    const found = new Map<string, Found>();
-    for (let i = first; i < first + searches; i++) {
-      const { field, subfield, keyword } = terms[i % terms.length];
-      const start = (Math.floor(i / terms.length) % 12) * rows;
-      const q = encodeURIComponent(`keyword:"${keyword}"`);
-      const page = await lookup<{
-        "expanded-result"?: Array<{
-          "orcid-id": string;
-          "given-names"?: string | null;
-          "family-names"?: string | null;
-          "institution-name"?: string[] | null;
-        }> | null;
-      }>(`${api}/expanded-search/?q=${q}&start=${start}&rows=${rows}`);
-      for (const r of page?.["expanded-result"] ?? []) {
-        const name = `${r["given-names"] ?? ""} ${r["family-names"] ?? ""}`.replace(/\s+/g, " ").trim();
-        const orcid = r["orcid-id"];
-        if (!name || !r["family-names"] || !r["institution-name"]?.length) continue;
-        if (!/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(orcid)) continue;
-        if (!found.has(orcid)) found.set(orcid, { orcid, name, field, subfield });
-      }
+  const known = db.prepare(
+    `SELECT 1 AS yes FROM scientists WHERE orcid = ?
+     UNION SELECT 1 FROM orcid_checked WHERE orcid = ? AND checked_at > ? LIMIT 1`
+  );
+  const remember = db.prepare(`INSERT OR REPLACE INTO orcid_checked (orcid, checked_at) VALUES (?, ?)`);
+  const progress = db.prepare(`SELECT position, finished_at FROM search_progress WHERE search = ?`);
+  const saveProgress = db.prepare(
+    `INSERT OR REPLACE INTO search_progress (search, position, finished_at) VALUES (?, ?, ?)`
+  );
+  const countPeople = db.prepare(`SELECT COUNT(*) AS n FROM scientists WHERE source = 'orcid-registry'`);
+  const maxPeople = options.maxPeople ?? 8000;
+  let budget = options.budget ?? 3000;
+
+  /** Reads the next page of a search. False when there is nothing left or no answer. */
+  async function readPage(search: string, topic?: Candidate["topic"]): Promise<boolean> {
+    const at = progress.get<{ position: number; finished_at: string | null }>(search);
+    const start = at?.position ?? 0;
+    const page = await lookup<{
+      "expanded-result"?: Array<{
+        "orcid-id": string;
+        "given-names"?: string | null;
+        "family-names"?: string | null;
+      }> | null;
+    }>(`${API}/expanded-search/?q=${encodeURIComponent(search)}&start=${start}&rows=${pageSize}`);
+    if (!page) return false;
+    const rows = page["expanded-result"] ?? [];
+    const people: Candidate[] = [];
+    for (const r of rows) {
+      const name = `${r["given-names"] ?? ""} ${r["family-names"] ?? ""}`.replace(/\s+/g, " ").trim();
+      if (!name || !r["family-names"] || !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(r["orcid-id"])) continue;
+      if (known.get(r["orcid-id"], r["orcid-id"], daysAgo(180))) continue;
+      people.push({ orcid: r["orcid-id"], name, topic });
     }
-    const known = db.prepare(`SELECT 1 AS yes FROM scientists WHERE orcid = ? LIMIT 1`);
-    const fresh = [...found.values()].filter((p) => !known.get(p.orcid));
-    await inParallel(fresh, 6, async (person) => {
+    await inParallel(people, 6, async (person) => {
       result.examined++;
-      if (await check(person)) result.added++;
+      budget--;
+      const kept = await check(person);
+      if (kept) result.added++;
+      if (kept !== null) remember.run(person.orcid, stamp);
     });
+    // ORCID does not serve results beyond the 10,000th.
+    const finished = rows.length < pageSize || start + pageSize >= 10_000;
+    saveProgress.run(search, finished ? 0 : start + pageSize, finished ? stamp : (at?.finished_at ?? null));
+    return !finished;
   }
 
-  // People move and retire: look again at profiles not confirmed for two months.
+  const room = () => budget > 0 && countPeople.get<{ n: number }>()!.n < maxPeople;
+
+  // 1. By subject, across all countries.
+  const terms = [0, 1].flatMap((i) =>
+    TOPICS.filter(([field]) => !options.field || field === options.field).map(
+      ([field, subfield, keywords]) => ({ search: `keyword:"${keywords[i]}"`, topic: { field, subfield } })
+    )
+  );
+  const topics = Math.min(options.topics ?? 8, terms.length);
+  const first = Math.floor(now.getTime() / (6 * 3600_000)) * topics;
+  for (let i = first; i < first + topics && room(); i++) {
+    const { search, topic } = terms[i % terms.length];
+    await readPage(search, topic);
+  }
+
+  // 2. University by university. Those never finished come first, in list order.
+  const universities = (options.universities ?? [...JAPANESE_UNIVERSITIES, ...WORLD_UNIVERSITIES])
+    .map((name) => `affiliation-org-name:"${name}" AND professor AND keyword:*`)
+    .map((search) => ({
+      search,
+      finished: progress.get<{ finished_at: string | null }>(search)?.finished_at ?? "",
+    }))
+    .filter((u) => u.finished < daysAgo(60))
+    .sort((a, b) => a.finished.localeCompare(b.finished));
+  for (const { search } of universities) {
+    while (room()) {
+      if (await readPage(search)) continue;
+      if (progress.get<{ finished_at: string | null }>(search)?.finished_at === stamp) result.universitiesDone++;
+      break;
+    }
+    if (!room()) break;
+  }
+
+  // 3. People move and retire: look again at profiles not confirmed for two months.
   const old = db
     .prepare(
       `SELECT id, orcid, name, primary_field AS field, subfields FROM scientists
-       WHERE source = 'orcid-registry' AND updated_at < ? ORDER BY updated_at LIMIT 150`
+       WHERE source = 'orcid-registry' AND updated_at < ? ORDER BY updated_at LIMIT 400`
     )
-    .all<{ id: string; orcid: string; name: string; field: string; subfields: string }>(
-      new Date(now.getTime() - 60 * 86_400_000).toISOString()
-    );
+    .all<{ id: string; orcid: string; name: string; field: string; subfields: string }>(daysAgo(60));
   await inParallel(old, 6, async (row) => {
-    const kept = await check({ ...row, subfield: JSON.parse(row.subfields)[0] ?? row.field });
+    const subfield = (JSON.parse(row.subfields) as string[])[0] ?? row.field;
+    const kept = await check({ ...row, topic: { field: row.field, subfield } });
     if (kept !== null) result.rechecked++;
     if (kept === false) {
       db.prepare(`DELETE FROM scientists WHERE id = ?`).run(row.id);

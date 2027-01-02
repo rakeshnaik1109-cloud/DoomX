@@ -77,6 +77,18 @@ export function getDb(): DatabaseSync {
       updated_at TEXT NOT NULL
     );
 
+    -- Whom the ORCID import looked at already, and where each search stopped.
+    CREATE TABLE IF NOT EXISTS orcid_checked (
+      orcid TEXT PRIMARY KEY,
+      checked_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS search_progress (
+      search TEXT PRIMARY KEY,
+      position INTEGER NOT NULL DEFAULT 0,
+      finished_at TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS scientists (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

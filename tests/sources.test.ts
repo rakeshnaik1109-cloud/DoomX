@@ -8,6 +8,7 @@ import {
   personDetails,
   syncOrcidResearchers,
 } from "../src/lib/ingest/orcid-researchers";
+import { classifyResearcher } from "../src/lib/ingest/classify";
 import { fieldOfJob } from "../src/lib/ingest/physics";
 import { tidyAfterSync } from "../src/lib/maintenance";
 import { fetchJson } from "../src/lib/net/json-api";
@@ -104,8 +105,14 @@ test("the ORCID import keeps reachable group leaders and rechecks them later", a
     return reply() as T | null;
   };
   const now = new Date();
-  const first = await syncOrcidResearchers({ lookup, searches: 2, now });
-  assert.deepEqual(first, { examined: 4, added: 1, rechecked: 0, removed: 0 });
+  const first = await syncOrcidResearchers({ lookup, topics: 2, universities: ["USP"], now });
+  assert.deepEqual(
+    { ...first, examined: 0 },
+    { examined: 0, added: 1, rechecked: 0, removed: 0, universitiesDone: 1 }
+  );
+  // Settled profiles are not looked up again; the unanswered one is.
+  const again = await syncOrcidResearchers({ lookup, topics: 1, universities: [], now });
+  assert.equal(again.examined, 1);
   const row = getDb()
     .prepare(`SELECT * FROM scientists WHERE source = 'orcid-registry'`)
     .get<Record<string, string>>()!;
@@ -115,9 +122,9 @@ test("the ORCID import keeps reachable group leaders and rechecks them later", a
 
   retired = true;
   const later = await syncOrcidResearchers({
-    lookup, searches: 2, maxPeople: 0, now: new Date(now.getTime() + 61 * 86_400_000),
+    lookup, maxPeople: 0, now: new Date(now.getTime() + 61 * 86_400_000),
   });
-  assert.deepEqual(later, { examined: 0, added: 0, rechecked: 1, removed: 1 });
+  assert.deepEqual(later, { examined: 0, added: 0, rechecked: 1, removed: 1, universitiesDone: 0 });
 });
 
 test("requests are repeated when a service is busy, not when it refuses", async () => {
@@ -159,4 +166,20 @@ test("jobs outside physics get their own field", () => {
   assert.equal(fieldOfJob(["cs", "hep-ex"]), null);
   assert.equal(fieldOfJob(["math-ph"]), null);
   assert.equal(fieldOfJob([]), null);
+});
+
+test("researchers are filed by department first, then by keywords", () => {
+  const field = (dept: string | null, ...words: string[]) => classifyResearcher(dept, words)?.field ?? null;
+  assert.equal(field("Department of Physics", "machine learning"), "Physics");
+  assert.equal(field("Graduate School of Information Science", "optics"), "Computer Science");
+  assert.equal(field("大学院理学研究科 化学専攻"), "Chemistry");
+  assert.equal(field(null, "algebraic geometry", "number theory"), "Mathematics");
+  assert.equal(field("Graduate School of Science", "seismology", "earthquakes"), "Earth & Climate Science");
+  assert.equal(field("Faculty of Law", "artificial intelligence", "privacy"), null);
+  assert.equal(field("Department of Surgery", "stem cells", "proteins"), null);
+  assert.equal(field(null, "robotics"), null);
+  assert.equal(
+    classifyResearcher("Department of Chemistry", ["lithium batteries", "electrochemistry"])?.subfield,
+    "Electrochemistry & Clean Energy"
+  );
 });
