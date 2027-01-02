@@ -57,6 +57,14 @@ All are optional environment variables.
 | `DOOMX_SNAPSHOT_DIR` | Folder of the bundled faculty snapshots. Default: `data` |
 | `DOOMX_MIN_SCIENTISTS` | `build:pages` refuses to publish fewer people than this. Default: 500 |
 
+## Where people come from
+
+- **Department directories**, read from each university's own site: 25 institutes in India, 12 universities and RIKEN in Japan, and some 25 more elsewhere. To add one, write an entry in `src/lib/ingest/directories.ts` and a test in `tests/directories.test.ts`.
+- **The ORCID registry**, where researchers state their own post. Universities in `src/lib/ingest/universities.ts` are searched one after another: 83 institutions in Japan first, then 56 in other countries. Each run continues where the last one stopped.
+- **INSPIRE and Wikidata**, for physics openings and well-known professors.
+
+Sites whose `robots.txt` does not allow automatic reading are left out. If a directory cannot be read, its last good copy in `data/` is used. People no longer listed by their department are removed after 45 days.
+
 ## How lab pages are checked
 
 - Pages are visited in rotation, longest-unchecked first, one at a time per website, following `robots.txt`.

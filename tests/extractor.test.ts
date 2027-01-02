@@ -135,3 +135,10 @@ describe("lines seen on real pages", () => {
     ]) assert.deepEqual(levels(line), [level], line);
   });
 });
+
+it("does not take a professor who accepts students for a faculty job", () => {
+  assert.deepEqual(
+    levels("I am accepting students! Read about how to apply. Serina Chang is an Assistant Professor at UC Berkeley."),
+    ["PhD"]
+  );
+});

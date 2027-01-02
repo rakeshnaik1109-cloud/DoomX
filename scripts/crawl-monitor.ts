@@ -5,7 +5,7 @@ import { reconcileInspireVacancies, tidyAfterSync } from "../src/lib/maintenance
 import { getDirectoryStats } from "../src/lib/queries";
 
 async function main() {
-  const limit = Number(process.argv[2]) || 600;
+  const limit = Number(process.argv[2]) || 1800;
 
   console.log("1) Refreshing open academic sources...");
   try {

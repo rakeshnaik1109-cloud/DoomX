@@ -294,6 +294,8 @@ function inferDegreeLevels(text: string): DegreeLevel[] {
   if (/\b(?:jrf|srf|research fellow|project (?:associate|assistant)|research assistant|intern(?:ship)?s?)\b/i.test(text)) {
     return ["Research Assistant"];
   }
+  // "I am accepting students. X is an Assistant Professor" is not a faculty job.
+  if (/\b(?:accepting|recruiting|looking for|seeking|prospective) (?:\w+ ){0,2}students\b/i.test(text)) return ["PhD"];
   if (/\b(?:faculty|assistant professor|tenure[- ]track)\b/i.test(text)) return ["Faculty"];
   return ["Research Assistant"];
 }
