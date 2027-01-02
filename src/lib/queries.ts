@@ -25,6 +25,7 @@ interface RawScientistRow {
   inspire_id: string | null;
   openalex_id: string | null;
   email: string | null;
+  email_kind: "direct" | "shared";
   homepage_url: string | null;
   lab_url: string | null;
   research_summary: string | null;
@@ -36,6 +37,10 @@ interface RawScientistRow {
   source: string;
   open_vacancies_count?: number;
   open_degrees?: string | null;
+}
+
+function likePattern(text: string): string {
+  return `%${text.trim().replace(/[\\%_]/g, "\\$&")}%`;
 }
 
 function parseScientistRow(row: RawScientistRow): Scientist {
@@ -71,6 +76,7 @@ function parseScientistRow(row: RawScientistRow): Scientist {
     inspire_id: row.inspire_id,
     openalex_id: row.openalex_id,
     email: row.email,
+    email_kind: row.email_kind,
     homepage_url: row.homepage_url,
     lab_url: row.lab_url,
     research_summary: row.research_summary,
@@ -167,9 +173,9 @@ export function searchScientists(params: ScientistFilterParams = {}) {
   const args: (string | number)[] = [];
 
   if (params.q && params.q.trim()) {
-    const pattern = `%${params.q.trim()}%`;
+    const pattern = likePattern(params.q);
     whereClauses.push(
-      `(s.name LIKE ? OR s.title LIKE ? OR s.institution_name LIKE ? OR s.subfields LIKE ? OR s.research_summary LIKE ? OR s.country LIKE ? OR s.primary_field LIKE ?)`
+      `(s.name LIKE ? ESCAPE '\\' OR s.title LIKE ? ESCAPE '\\' OR s.institution_name LIKE ? ESCAPE '\\' OR s.subfields LIKE ? ESCAPE '\\' OR s.research_summary LIKE ? ESCAPE '\\' OR s.country LIKE ? ESCAPE '\\' OR s.primary_field LIKE ? ESCAPE '\\')`
     );
     args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
   }
@@ -191,8 +197,8 @@ export function searchScientists(params: ScientistFilterParams = {}) {
   }
 
   if (params.subfield && params.subfield !== "ALL") {
-    whereClauses.push(`s.subfields LIKE ?`);
-    args.push(`%${params.subfield}%`);
+    whereClauses.push(`s.subfields LIKE ? ESCAPE '\\'`);
+    args.push(likePattern(JSON.stringify(params.subfield)));
   }
 
   if (params.degree && params.degree !== "ALL") {
@@ -425,9 +431,9 @@ export function searchVacancies(params: VacancyFilterParams = {}) {
   }
 
   if (params.q && params.q.trim()) {
-    const pattern = `%${params.q.trim()}%`;
+    const pattern = likePattern(params.q);
     whereClauses.push(
-      `(v.title LIKE ? OR v.description LIKE ? OR v.institution_name LIKE ? OR v.scientist_name LIKE ? OR v.subfield LIKE ? OR v.country LIKE ? OR v.field LIKE ?)`
+      `(v.title LIKE ? ESCAPE '\\' OR v.description LIKE ? ESCAPE '\\' OR v.institution_name LIKE ? ESCAPE '\\' OR v.scientist_name LIKE ? ESCAPE '\\' OR v.subfield LIKE ? ESCAPE '\\' OR v.country LIKE ? ESCAPE '\\' OR v.field LIKE ? ESCAPE '\\')`
     );
     args.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
   }
@@ -640,14 +646,13 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
       orcid, email, homepage_url, lab_url, research_summary,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'community', ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'community', ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       primary_field = excluded.primary_field,
       homepage_url = excluded.homepage_url,
       lab_url = excluded.lab_url,
       subfields = excluded.subfields,
       research_summary = COALESCE(excluded.research_summary, scientists.research_summary),
-      last_webpage_update_at = excluded.last_webpage_update_at,
       updated_at = excluded.updated_at
   `
   ).run(
@@ -667,8 +672,8 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
     input.homepageUrl,
     input.researchSummary ||
       `${primaryField} research group at ${input.institutionName} (${input.subfield}).`,
-    now,
-    now,
+    null, // not crawled yet, so the crawler takes it first
+    null,
     crypto.createHash("sha1").update(input.homepageUrl).digest("hex").slice(0, 16),
     now,
     now
@@ -680,7 +685,7 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
     VALUES (?, ?, ?, ?, ?, ?)
   `
   ).run(
-    `upd_comm_${Date.now()}`,
+    `upd_comm_${crypto.randomBytes(8).toString("hex")}`,
     scientistId,
     input.homepageUrl,
     "profile_verified",
@@ -729,7 +734,7 @@ export function createCommunitySubmission(input: CommunitySubmissionInput) {
       VALUES (?, ?, ?, ?, ?, ?)
     `
     ).run(
-      `upd_comm_vac_${Date.now()}`,
+      `upd_comm_vac_${crypto.randomBytes(8).toString("hex")}`,
       scientistId,
       input.vacancyApplyUrl || input.homepageUrl,
       "vacancy_detected",
@@ -749,7 +754,12 @@ export interface ClaimProfileInput {
   researchSummary?: string;
 }
 
-export function claimScientistProfile(scientistId: string, input: ClaimProfileInput) {
+/** Applies an approved edit. Public requests go through the review queue. */
+export function claimScientistProfile(
+  scientistId: string,
+  input: ClaimProfileInput,
+  options: { log?: boolean } = {}
+) {
   const db = getDb();
   const existing = db
     .prepare(`SELECT id, homepage_url, lab_url FROM scientists WHERE id = ?`)
@@ -767,9 +777,7 @@ export function claimScientistProfile(scientistId: string, input: ClaimProfileIn
       homepage_url = COALESCE(?, homepage_url),
       email = COALESCE(?, email),
       orcid = COALESCE(?, orcid),
-      research_summary = COALESCE(?, research_summary),
-      last_webpage_update_at = ?,
-      updated_at = ?
+      research_summary = COALESCE(?, research_summary)
     WHERE id = ?
   `
   ).run(
@@ -779,10 +787,10 @@ export function claimScientistProfile(scientistId: string, input: ClaimProfileIn
     input.email?.trim() || null,
     input.orcid?.trim() || null,
     input.researchSummary?.trim() || null,
-    now,
-    now,
     scientistId
   );
+
+  if (options.log === false) return getScientistById(scientistId);
 
   db.prepare(
     `
@@ -790,10 +798,10 @@ export function claimScientistProfile(scientistId: string, input: ClaimProfileIn
     VALUES (?, ?, ?, 'profile_verified', ?, ?)
   `
   ).run(
-    `upd_claim_${Date.now()}`,
+    `upd_claim_${crypto.randomBytes(8).toString("hex")}`,
     scientistId,
     nextLabUrl || "",
-    `Profile claimed and lab monitoring metadata verified by researcher.`,
+    `Profile details updated after review.`,
     now
   );
 

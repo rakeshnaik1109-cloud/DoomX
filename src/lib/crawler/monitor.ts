@@ -1,10 +1,20 @@
 import crypto from "node:crypto";
-import { getDb } from "../db";
-import { extractHtmlMetadataAndText, extractVacanciesFromText } from "./extractor";
+import { getDb, inTransaction } from "../db";
+import { createRobotsChecker } from "../net/robots";
+import { safeFetch, type SafeFetchOptions, type SafeFetchResult } from "../net/safe-fetch";
+import {
+  EXTRACTOR_VERSION,
+  comparableText,
+  extractHtmlMetadataAndText,
+  extractVacanciesFromText,
+  findAddedLines,
+  type ExtractedVacancy,
+} from "./extractor";
 
-interface TargetScientistRow {
+interface Target {
   id: string;
   name: string;
+  primary_field: string;
   subfields: string;
   institution_id: string | null;
   institution_name: string | null;
@@ -12,27 +22,36 @@ interface TargetScientistRow {
   country_code: string;
   city: string | null;
   email: string | null;
+  email_kind: string;
   homepage_url: string | null;
   lab_url: string | null;
-  last_crawled_at: string | null;
-  content_hash: string | null;
 }
 
 interface SnapshotRow {
-  scientist_id: string;
   url: string;
   etag: string | null;
   last_modified: string | null;
   content_hash: string | null;
+  last_text: string | null;
+  discovered_links: string;
+  extractor_version: number;
 }
+
+export type CrawlStatus =
+  | "baseline"
+  | "unchanged"
+  | "changed"
+  | "unreachable"
+  | "skipped_robots";
 
 export interface PageCrawlOutcome {
   scientistId: string;
   scientistName: string;
   url: string;
-  status: "unchanged" | "changed" | "unreachable" | "skipped_robots";
+  status: CrawlStatus;
   httpStatus: number | null;
   vacanciesDetected: number;
+  vacanciesClosed: number;
   discoveredSubpages: string[];
   summary: string;
 }
@@ -40,748 +59,507 @@ export interface PageCrawlOutcome {
 export interface CrawlRunSummary {
   runId: string;
   checked: number;
+  /** Pages seen for the first time; there is nothing to compare them with yet. */
+  baselined: number;
   changed: number;
   unchanged: number;
   unreachable: number;
   skippedRobots: number;
   vacanciesExtracted: number;
+  vacanciesClosed: number;
   outcomes: PageCrawlOutcome[];
 }
 
-const robotsCache = new Map<string, string[]>();
-
-async function getDisallowedPaths(origin: string): Promise<string[]> {
-  if (robotsCache.has(origin)) return robotsCache.get(origin)!;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const res = await fetch(`${origin}/robots.txt`, {
-      signal: controller.signal,
-      headers: { "User-Agent": "DoomX-Academia-Monitor/0.1" },
-    });
-    if (!res.ok) {
-      robotsCache.set(origin, []);
-      return [];
-    }
-    const text = await res.text();
-    const lines = text.split(/\r?\n/);
-    let inWildcardSection = false;
-    const disallowed: string[] = [];
-    for (const raw of lines) {
-      const line = raw.split("#")[0].trim();
-      if (!line) continue;
-      if (/^user-agent:\s*\*/i.test(line)) {
-        inWildcardSection = true;
-      } else if (/^user-agent:/i.test(line)) {
-        inWildcardSection = false;
-      } else if (inWildcardSection && /^disallow:\s*(.+)$/i.test(line)) {
-        const path = line.replace(/^disallow:\s*/i, "").trim();
-        if (path) disallowed.push(path);
-      }
-    }
-    robotsCache.set(origin, disallowed);
-    return disallowed;
-  } catch {
-    robotsCache.set(origin, []);
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function isAllowedByRobots(urlStr: string): Promise<boolean> {
-  try {
-    const parsed = new URL(urlStr);
-    const disallowed = await getDisallowedPaths(parsed.origin);
-    return !disallowed.some((prefix) => parsed.pathname.startsWith(prefix));
-  } catch {
-    return false;
-  }
-}
-
-async function fetchHtmlConditional(
-  url: string,
-  etag?: string | null,
-  lastModified?: string | null
-): Promise<{
-  status: number;
-  notModified: boolean;
-  html: string | null;
-  etag: string | null;
-  lastModified: string | null;
-}> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  const headers: Record<string, string> = {
-    "User-Agent": "DoomX-Academia-Monitor/0.1 (+https://github.com/rakeshnaik1109-cloud/DoomX)",
-    Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-  };
-  if (etag) headers["If-None-Match"] = etag;
-  if (lastModified) headers["If-Modified-Since"] = lastModified;
-
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers,
-      redirect: "follow",
-    });
-
-    if (res.status === 304) {
-      return {
-        status: 304,
-        notModified: true,
-        html: null,
-        etag: res.headers.get("etag") || etag || null,
-        lastModified: res.headers.get("last-modified") || lastModified || null,
-      };
-    }
-
-    if (!res.ok) {
-      return {
-        status: res.status,
-        notModified: false,
-        html: null,
-        etag: null,
-        lastModified: null,
-      };
-    }
-
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
-      return {
-        status: res.status,
-        notModified: false,
-        html: null,
-        etag: res.headers.get("etag"),
-        lastModified: res.headers.get("last-modified"),
-      };
-    }
-
-    const html = await res.text();
-    return {
-      status: res.status,
-      notModified: false,
-      html: html.slice(0, 350000),
-      etag: res.headers.get("etag"),
-      lastModified: res.headers.get("last-modified"),
-    };
-  } catch {
-    return {
-      status: 0,
-      notModified: false,
-      html: null,
-      etag: null,
-      lastModified: null,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function isCrawlableLabUrl(url: string | null): boolean {
-  if (!url) return false;
-  if (!/^https?:\/\//i.test(url)) return false;
-  // Skip ORCID/INSPIRE SPA profile pages when crawling for custom lab HTML
-  if (/^https?:\/\/orcid\.org\//i.test(url)) return false;
-  if (/^https?:\/\/inspirehep\.net\/authors\//i.test(url)) return false;
-  return true;
-}
-
-export async function crawlScientistWebpages(options: {
+export interface CrawlOptions {
   scientistId?: string;
   limit?: number;
-} = {}): Promise<CrawlRunSummary> {
-  const db = getDb();
-  const now = new Date().toISOString();
-  const runId = `crawl_${Date.now()}`;
-  const limit = Math.min(20, Math.max(1, options.limit ?? 8));
-
-  db.prepare(
-    `INSERT INTO sync_runs (id, source, status, started_at) VALUES (?, ?, ?, ?)`
-  ).run(runId, "webpage-monitor", "running", now);
-
-  let targets: TargetScientistRow[] = [];
-
-  if (options.scientistId) {
-    const row = db
-      .prepare(
-        `
-        SELECT id, name, subfields, institution_id, institution_name, country,
-               country_code, city, email, homepage_url, lab_url,
-               last_crawled_at, content_hash
-        FROM scientists
-        WHERE id = ?
-      `
-      )
-      .get<TargetScientistRow>(options.scientistId);
-    if (row) targets = [{ ...row }];
-  } else {
-    // Prioritize custom lab/department URLs (not generic ORCID/INSPIRE SPA URLs), least recently checked first
-    const rows = db
-      .prepare(
-        `
-        SELECT id, name, subfields, institution_id, institution_name, country,
-               country_code, city, email, homepage_url, lab_url,
-               last_crawled_at, content_hash
-        FROM scientists
-        WHERE (lab_url IS NOT NULL OR homepage_url IS NOT NULL)
-        ORDER BY
-          CASE
-            WHEN source = 'community' THEN 0
-            WHEN lab_url IS NOT NULL AND lab_url NOT LIKE '%inspirehep.net%' THEN 1
-            WHEN homepage_url IS NOT NULL AND homepage_url NOT LIKE '%orcid.org%' AND homepage_url NOT LIKE '%inspirehep.net/authors/%' THEN 2
-            ELSE 3
-          END,
-          last_crawled_at ASC
-        LIMIT ?
-      `
-      )
-      .all<TargetScientistRow>(limit * 2);
-
-    targets = rows
-      .map((r) => ({ ...r }))
-      .filter((r) => isCrawlableLabUrl(r.lab_url) || isCrawlableLabUrl(r.homepage_url))
-      .slice(0, limit);
-  }
-
-  const outcomes: PageCrawlOutcome[] = [];
-  let changed = 0;
-  let unchanged = 0;
-  let unreachable = 0;
-  let skippedRobots = 0;
-  let vacanciesExtracted = 0;
-
-  const upsertSnapshot = db.prepare(`
-    INSERT INTO page_snapshots (
-      scientist_id, url, etag, last_modified, content_hash, last_title,
-      last_text_excerpt, discovered_links, last_status_code, last_checked_at, last_changed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(scientist_id) DO UPDATE SET
-      url = excluded.url,
-      etag = COALESCE(excluded.etag, page_snapshots.etag),
-      last_modified = COALESCE(excluded.last_modified, page_snapshots.last_modified),
-      content_hash = COALESCE(excluded.content_hash, page_snapshots.content_hash),
-      last_title = COALESCE(excluded.last_title, page_snapshots.last_title),
-      last_text_excerpt = COALESCE(excluded.last_text_excerpt, page_snapshots.last_text_excerpt),
-      discovered_links = excluded.discovered_links,
-      last_status_code = excluded.last_status_code,
-      last_checked_at = excluded.last_checked_at,
-      last_changed_at = COALESCE(excluded.last_changed_at, page_snapshots.last_changed_at)
-  `);
-
-  const insertVacancy = db.prepare(`
-    INSERT OR IGNORE INTO vacancies (
-      id, scientist_id, scientist_name, institution_id, institution_name,
-      title, degree_level, field, subfield, country, country_code, city,
-      description, funding_info, deadline, apply_url, source_url,
-      contact_email, status, source, detected_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Physics', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'lab-crawler', ?, ?)
-  `);
-
-  const insertUpdate = db.prepare(`
-    INSERT INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
-
-  for (const sci of targets) {
-    const targetUrl =
-      (isCrawlableLabUrl(sci.lab_url) ? sci.lab_url : sci.homepage_url) ||
-      sci.homepage_url ||
-      sci.lab_url;
-
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
-      continue;
-    }
-
-    const allowed = await isAllowedByRobots(targetUrl);
-    if (!allowed) {
-      skippedRobots++;
-      outcomes.push({
-        scientistId: sci.id,
-        scientistName: sci.name,
-        url: targetUrl,
-        status: "skipped_robots",
-        httpStatus: null,
-        vacanciesDetected: 0,
-        discoveredSubpages: [],
-        summary: "Skipped due to robots.txt disallow directive.",
-      });
-      continue;
-    }
-
-    const existingSnap = db
-      .prepare(`SELECT * FROM page_snapshots WHERE scientist_id = ?`)
-      .get<SnapshotRow>(sci.id);
-
-    const fetched = await fetchHtmlConditional(
-      targetUrl,
-      existingSnap?.etag,
-      existingSnap?.last_modified
-    );
-
-    if (fetched.notModified) {
-      unchanged++;
-      db.prepare(
-        `UPDATE scientists SET last_crawled_at = ?, webpage_status = 'active' WHERE id = ?`
-      ).run(now, sci.id);
-      upsertSnapshot.run(
-        sci.id,
-        targetUrl,
-        fetched.etag,
-        fetched.lastModified,
-        existingSnap?.content_hash || sci.content_hash,
-        null,
-        null,
-        "[]",
-        304,
-        now,
-        null
-      );
-      outcomes.push({
-        scientistId: sci.id,
-        scientistName: sci.name,
-        url: targetUrl,
-        status: "unchanged",
-        httpStatus: 304,
-        vacanciesDetected: 0,
-        discoveredSubpages: [],
-        summary: "HTTP 304 Not Modified — content unchanged since last check.",
-      });
-      continue;
-    }
-
-    if (!fetched.html) {
-      unreachable++;
-      db.prepare(
-        `UPDATE scientists SET last_crawled_at = ?, webpage_status = 'unreachable' WHERE id = ?`
-      ).run(now, sci.id);
-      upsertSnapshot.run(
-        sci.id,
-        targetUrl,
-        null,
-        null,
-        existingSnap?.content_hash || null,
-        null,
-        null,
-        "[]",
-        fetched.status || 0,
-        now,
-        null
-      );
-      outcomes.push({
-        scientistId: sci.id,
-        scientistName: sci.name,
-        url: targetUrl,
-        status: "unreachable",
-        httpStatus: fetched.status || null,
-        vacanciesDetected: 0,
-        discoveredSubpages: [],
-        summary: `Could not fetch HTML (status ${fetched.status || "timeout"}).`,
-      });
-      continue;
-    }
-
-    const parsed = extractHtmlMetadataAndText(fetched.html, targetUrl);
-    let combinedText = parsed.text;
-    const discoveredLinks = parsed.candidateLinks;
-
-    // Inspect top recruitment subpage if present and permitted by robots.txt
-    if (discoveredLinks.length > 0 && (await isAllowedByRobots(discoveredLinks[0]))) {
-      const subFetch = await fetchHtmlConditional(discoveredLinks[0]);
-      if (subFetch.html) {
-        const subParsed = extractHtmlMetadataAndText(subFetch.html, discoveredLinks[0]);
-        combinedText = `${combinedText}\n${subParsed.text}`;
-      }
-    }
-
-    const newHash = crypto
-      .createHash("sha256")
-      .update(combinedText)
-      .digest("hex")
-      .slice(0, 24);
-
-    const prevHash = existingSnap?.content_hash || null;
-    const isChanged = !prevHash || prevHash !== newHash;
-
-    let sciSubfields: string[] = [];
-    try {
-      sciSubfields = JSON.parse(sci.subfields || "[]");
-    } catch {
-      sciSubfields = [];
-    }
-    const fallbackSubfield = sciSubfields[0] || "High Energy & Particle Physics";
-
-    let pageVacanciesFound = 0;
-
-    if (isChanged) {
-      changed++;
-      const extracted = extractVacanciesFromText(
-        combinedText,
-        discoveredLinks[0] || targetUrl,
-        fallbackSubfield
-      );
-
-      const seenRunKeys = new Set<string>();
-      for (const vac of extracted) {
-        const dedupeKey = `${sci.id}:${vac.degree_level}:${vac.source_url}`;
-        if (seenRunKeys.has(dedupeKey)) continue;
-        seenRunKeys.add(dedupeKey);
-        const vacHash = crypto
-          .createHash("sha1")
-          .update(dedupeKey)
-          .digest("hex")
-          .slice(0, 12);
-        const vacId = `crawl-vac:${vacHash}`;
-        const existingVac = db
-          .prepare(
-            `SELECT id FROM vacancies WHERE id = ? OR (scientist_id = ? AND degree_level = ? AND source_url = ?)`
-          )
-          .get(vacId, sci.id, vac.degree_level, vac.source_url);
-
-        if (!existingVac) {
-          insertVacancy.run(
-            vacId,
-            sci.id,
-            sci.name,
-            sci.institution_id,
-            sci.institution_name,
-            vac.title,
-            vac.degree_level,
-            vac.subfield,
-            sci.country,
-            sci.country_code,
-            sci.city,
-            vac.description,
-            vac.funding_info,
-            vac.deadline,
-            vac.source_url,
-            targetUrl,
-            sci.email,
-            now,
-            now
-          );
-          pageVacanciesFound++;
-          vacanciesExtracted++;
-        }
-      }
-
-      const updateType =
-        pageVacanciesFound > 0 ? "vacancy_detected" : "news_update";
-      const summary =
-        pageVacanciesFound > 0
-          ? `Detected ${pageVacanciesFound} opening(s) on ${parsed.title || targetUrl}`
-          : `Verified live webpage (${parsed.title || targetUrl}) — snapshot updated`;
-
-      insertUpdate.run(
-        `upd_crawl_${crypto.randomBytes(6).toString("hex")}`,
-        sci.id,
-        targetUrl,
-        updateType,
-        summary,
-        now
-      );
-
-      db.prepare(
-        `UPDATE scientists SET last_crawled_at = ?, last_webpage_update_at = ?, webpage_status = 'active', content_hash = ? WHERE id = ?`
-      ).run(now, now, newHash, sci.id);
-
-      upsertSnapshot.run(
-        sci.id,
-        targetUrl,
-        fetched.etag,
-        fetched.lastModified,
-        newHash,
-        parsed.title || null,
-        (parsed.description || combinedText.slice(0, 280)) || null,
-        JSON.stringify(discoveredLinks),
-        fetched.status,
-        now,
-        now
-      );
-
-      outcomes.push({
-        scientistId: sci.id,
-        scientistName: sci.name,
-        url: targetUrl,
-        status: "changed",
-        httpStatus: fetched.status,
-        vacanciesDetected: pageVacanciesFound,
-        discoveredSubpages: discoveredLinks,
-        summary,
-      });
-    } else {
-      unchanged++;
-      db.prepare(
-        `UPDATE scientists SET last_crawled_at = ?, webpage_status = 'active' WHERE id = ?`
-      ).run(now, sci.id);
-
-      upsertSnapshot.run(
-        sci.id,
-        targetUrl,
-        fetched.etag,
-        fetched.lastModified,
-        newHash,
-        parsed.title || null,
-        null,
-        JSON.stringify(discoveredLinks),
-        fetched.status,
-        now,
-        null
-      );
-
-      outcomes.push({
-        scientistId: sci.id,
-        scientistName: sci.name,
-        url: targetUrl,
-        status: "unchanged",
-        httpStatus: fetched.status,
-        vacanciesDetected: 0,
-        discoveredSubpages: discoveredLinks,
-        summary: "Page text hash matches stored snapshot — no changes.",
-      });
-    }
-  }
-
-  db.prepare(
-    `UPDATE sync_runs SET status = ?, vacancies_added = ?, notes = ?, finished_at = ? WHERE id = ?`
-  ).run(
-    "completed",
-    vacanciesExtracted,
-    `Checked ${outcomes.length} pages (${changed} changed, ${unchanged} unchanged, ${unreachable} unreachable)`,
-    new Date().toISOString(),
-    runId
-  );
-
-  return {
-    runId,
-    checked: outcomes.length,
-    changed,
-    unchanged,
-    unreachable,
-    skippedRobots,
-    vacanciesExtracted,
-    outcomes,
-  };
+  concurrency?: number;
+  /** Stop starting new pages after this long. */
+  timeBudgetMs?: number;
+  /** Tests only. */
+  fetchOptions?: SafeFetchOptions;
+  hostDelayMs?: number;
 }
 
-export async function crawlLabVacanciesBatch(options: {
-  countryCode?: string;
-  limit?: number;
-  concurrency?: number;
-} = {}): Promise<{
-  scanned: number;
-  reachable: number;
-  vacanciesFound: number;
-  professorsHiring: number;
-}> {
-  const db = getDb();
-  const now = new Date().toISOString();
-  const limit = Math.min(200, Math.max(10, options.limit ?? 90));
-  const concurrency = Math.min(12, Math.max(2, options.concurrency ?? 8));
-  const whereCountry = options.countryCode ? "AND country_code = ?" : "";
+const MAX_STORED_TEXT = 20_000;
 
-  const rows = db
+function crawlableUrl(sci: Target): string | null {
+  for (const url of [sci.lab_url, sci.homepage_url]) {
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    // Profile pages on these services are apps without readable HTML.
+    if (/^https?:\/\/(?:www\.)?(?:orcid\.org|inspirehep\.net)\//i.test(url)) continue;
+    return url;
+  }
+  return null;
+}
+
+/**
+ * Picks pages so that every lab gets its turn: pages with openings that have
+ * not been confirmed for a day, then never-visited pages, then the oldest.
+ */
+export function selectCrawlTargets(limit: number, now: Date = new Date()): Target[] {
+  const dayAgo = new Date(now.getTime() - 20 * 3600_000).toISOString();
+  return getDb()
     .prepare(
       `
-      SELECT id, name, primary_field, subfields, institution_id, institution_name,
-             country, country_code, city, email, homepage_url, lab_url
-      FROM scientists
-      WHERE lab_url IS NOT NULL
-        AND lab_url NOT LIKE '%orcid.org%'
-        AND lab_url NOT LIKE '%inspirehep.net%'
-        AND lab_url NOT LIKE '%#%'
-        ${whereCountry}
+      WITH shared AS (
+        -- One address listed for several people is a department page, and
+        -- its openings cannot be credited to any one of them.
+        SELECT lab_url FROM scientists
+        WHERE lab_url IS NOT NULL
+        GROUP BY lab_url HAVING COUNT(DISTINCT LOWER(name)) > 1
+      )
+      SELECT s.id, s.name, s.primary_field, s.subfields, s.institution_id,
+             s.institution_name, s.country, s.country_code, s.city, s.email,
+             s.email_kind, s.homepage_url, s.lab_url
+      FROM scientists s
+      WHERE s.lab_url LIKE 'http%'
+        AND s.lab_url NOT LIKE '%orcid.org/%'
+        AND s.lab_url NOT LIKE '%inspirehep.net/%'
+        AND s.lab_url NOT LIKE '%#%'
+        AND s.lab_url NOT IN (SELECT lab_url FROM shared)
       ORDER BY
         CASE
-          WHEN lab_url LIKE '%~%' THEN 0
-          WHEN lab_url LIKE '%sites.google.com%' OR lab_url LIKE '%github.io%' OR lab_url LIKE '%wixsite.com%' THEN 1
-          WHEN lab_url LIKE 'https://home.%' OR lab_url LIKE 'https://web.%' OR lab_url LIKE 'http://web.%' THEN 2
-          WHEN lab_url LIKE '%lab%' OR lab_url LIKE '%group%' THEN 3
-          ELSE 4
+          WHEN s.last_crawled_at < ? AND EXISTS (
+            SELECT 1 FROM vacancies v
+            WHERE v.scientist_id = s.id AND v.status = 'open' AND v.source = 'lab-crawler'
+          ) THEN 0
+          ELSE 1
         END,
-        CASE WHEN email IS NOT NULL THEN 0 ELSE 1 END,
-        last_crawled_at ASC
+        s.last_crawled_at IS NOT NULL,
+        s.last_crawled_at ASC,
+        s.id
       LIMIT ?
     `
     )
-    .all<TargetScientistRow & { primary_field: string }>(
-      ...(options.countryCode ? [options.countryCode, limit] : [limit])
+    .all<Target>(dayAgo, limit)
+    .map((r) => ({ ...r }));
+}
+
+/** Runs tasks for one host one after another, with a pause in between. */
+function createHostQueue(delayMs: number) {
+  const tails = new Map<string, Promise<unknown>>();
+  return function enqueue<T>(url: string, task: () => Promise<T>): Promise<T> {
+    const host = new URL(url).host;
+    const run = (tails.get(host) ?? Promise.resolve()).then(task);
+    tails.set(
+      host,
+      run.then(
+        () => new Promise((r) => setTimeout(r, delayMs)),
+        () => undefined
+      )
+    );
+    return run;
+  };
+}
+
+interface FetchedPage {
+  kind: "html" | "not_modified" | "gone" | "unreachable" | "robots";
+  httpStatus: number | null;
+  title: string;
+  excerpt: string;
+  text: string;
+  vacancies: ExtractedVacancy[];
+  links: string[];
+  etag: string | null;
+  lastModified: string | null;
+  /** False when a linked recruitment page could not be read this time. */
+  complete: boolean;
+}
+
+const sha = (algo: "sha1" | "sha256", text: string, length: number) =>
+  crypto.createHash(algo).update(text).digest("hex").slice(0, length);
+
+const header = (res: SafeFetchResult, name: string) => {
+  const v = res.headers[name];
+  return (Array.isArray(v) ? v[0] : v) || null;
+};
+
+const isHtml = (res: SafeFetchResult) =>
+  res.status >= 200 && res.status < 300 && /html/i.test(header(res, "content-type") || "text/html");
+
+export async function crawlScientistWebpages(
+  options: CrawlOptions = {}
+): Promise<CrawlRunSummary> {
+  const db = getDb();
+  const startedAt = Date.now();
+  const now = new Date().toISOString();
+  const runId = `crawl_${startedAt}_${crypto.randomBytes(3).toString("hex")}`;
+  const limit = Math.min(2000, Math.max(1, Math.floor(options.limit ?? 8)));
+  const concurrency = Math.min(24, Math.max(1, options.concurrency ?? 6));
+  const timeBudgetMs = options.timeBudgetMs ?? 20 * 60_000;
+  const fetchOptions = options.fetchOptions ?? {};
+
+  db.prepare(
+    `INSERT INTO sync_runs (id, source, status, started_at) VALUES (?, 'webpage-monitor', 'running', ?)`
+  ).run(runId, now);
+
+  const targets = options.scientistId
+    ? db
+        .prepare(
+          `SELECT id, name, primary_field, subfields, institution_id, institution_name, country,
+                  country_code, city, email, email_kind, homepage_url, lab_url
+           FROM scientists WHERE id = ?`
+        )
+        .all<Target>(options.scientistId)
+        .map((r) => ({ ...r }))
+    : selectCrawlTargets(limit);
+
+  const checkRobots = createRobotsChecker(fetchOptions);
+  const isAllowed = async (url: string) => (await checkRobots(url)) === "allowed";
+  const onHost = createHostQueue(options.hostDelayMs ?? 400);
+  const getSnapshot = db.prepare(`SELECT * FROM page_snapshots WHERE scientist_id = ?`);
+
+  const get = (url: string, headers: Record<string, string> = {}) =>
+    onHost(url, () =>
+      safeFetch(url, { ...fetchOptions, headers, allowRedirect: isAllowed })
     );
 
-  const insertVacancy = db.prepare(`
-    INSERT OR IGNORE INTO vacancies (
-      id, scientist_id, scientist_name, institution_id, institution_name,
-      title, degree_level, field, subfield, country, country_code, city,
-      description, funding_info, deadline, apply_url, source_url,
-      contact_email, status, source, detected_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'lab-crawler', ?, ?)
-  `);
+  async function fetchPage(sci: Target, url: string, snap?: SnapshotRow): Promise<FetchedPage> {
+    const empty: FetchedPage = {
+      kind: "unreachable",
+      httpStatus: null,
+      title: "",
+      excerpt: "",
+      text: "",
+      vacancies: [],
+      links: [],
+      etag: null,
+      lastModified: null,
+      complete: false,
+    };
+    const verdict = await checkRobots(url);
+    if (verdict !== "allowed") {
+      return { ...empty, kind: verdict === "unreachable" ? "unreachable" : "robots" };
+    }
 
-  const insertUpdate = db.prepare(`
-    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, 'vacancy_detected', ?, ?)
-  `);
+    // "Not modified" only speaks for this page, so ask for it only when no
+    // linked recruitment page needs checking as well.
+    const headers: Record<string, string> = {};
+    if (
+      snap &&
+      snap.url === url &&
+      snap.extractor_version === EXTRACTOR_VERSION &&
+      snap.discovered_links === "[]"
+    ) {
+      if (snap.etag) headers["If-None-Match"] = snap.etag;
+      if (snap.last_modified) headers["If-Modified-Since"] = snap.last_modified;
+    }
+    const res = await get(url, headers);
+    const base = { ...empty, httpStatus: res.status || null };
+    if (res.status === 304) return { ...base, kind: "not_modified", complete: true };
+    if (res.status === 404 || res.status === 410) return { ...base, kind: "gone" };
+    if (!isHtml(res) || !res.body) return base;
 
-  let reachable = 0;
-  let vacanciesFound = 0;
-  let professorsHiring = 0;
-  let idx = 0;
+    let subfields: string[] = [];
+    try {
+      subfields = JSON.parse(sci.subfields || "[]");
+    } catch {
+      // fall back below
+    }
+    const fallback = subfields[0] || sci.primary_field || "General";
+    const field = sci.primary_field || "Physics";
 
+    const page = extractHtmlMetadataAndText(res.body, res.url);
+    const vacancies = extractVacanciesFromText(page.text, res.url, fallback, { field });
+    let text = page.text;
+    let complete = true;
+
+    // Other people's pages on a shared site must not be credited to this one.
+    const home = new URL(res.url);
+    const ownFolder =
+      home.pathname.match(/^\/(?:~[^/]+|(?:people|faculty|staff|users?|home|view)\/[^/]+)\//i)?.[0] ??
+      home.pathname.replace(/[^/]*$/, "");
+    const links = page.candidateLinks.filter((l) => new URL(l).pathname.startsWith(ownFolder));
+
+    if (links[0]) {
+      if (await isAllowed(links[0])) {
+        const sub = await get(links[0]);
+        if (isHtml(sub) && sub.body) {
+          const subPage = extractHtmlMetadataAndText(sub.body, sub.url);
+          text = `${text}\n${subPage.text}`;
+          for (const vac of extractVacanciesFromText(subPage.text, sub.url, fallback, { field })) {
+            // The dedicated page is the better source for a level listed twice.
+            const i = vacancies.findIndex((v) => v.degree_level === vac.degree_level);
+            if (i >= 0) vacancies[i] = vac;
+            else vacancies.push(vac);
+          }
+        } else if (sub.status !== 404 && sub.status !== 410) complete = false;
+      }
+    }
+
+    return {
+      kind: "html",
+      httpStatus: res.status,
+      title: page.title,
+      excerpt: page.description || page.text.replace(/\s+/g, " ").slice(0, 280),
+      text: text.slice(0, MAX_STORED_TEXT),
+      vacancies,
+      links,
+      etag: header(res, "etag"),
+      lastModified: header(res, "last-modified"),
+      complete,
+    };
+  }
+
+  const outcomes: PageCrawlOutcome[] = [];
+
+  async function visit(sci: Target) {
+    const url = crawlableUrl(sci);
+    if (!url) return;
+    const snap = getSnapshot.get<SnapshotRow>(sci.id);
+    let page: FetchedPage;
+    try {
+      page = await fetchPage(sci, url, snap);
+    } catch (err) {
+      // One odd page must never end the run for everyone else.
+      console.warn(`Crawl of ${url} failed:`, err instanceof Error ? err.message : err);
+      return;
+    }
+    outcomes.push(inTransaction(() => storeVisit(sci, url, page, snap, now)));
+  }
+
+  let next = 0;
   async function worker() {
-    while (idx < rows.length) {
-      const sci = rows[idx++];
-      const url = sci.lab_url;
-      if (!url || !isCrawlableLabUrl(url)) continue;
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5500);
-      let html: string | null = null;
-      let finalUrl = url;
-      try {
-        const res = await fetch(url, {
-          signal: controller.signal,
-          redirect: "follow",
-          headers: {
-            "User-Agent": "DoomX-Academia-Monitor/0.2 (+https://github.com/rakeshnaik1109-cloud/DoomX)",
-            Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
-          },
-        });
-        if (!res.ok) continue;
-        const ct = res.headers.get("content-type") || "";
-        if (!ct.includes("html")) continue;
-        finalUrl = res.url || url;
-        html = (await res.text()).slice(0, 220000);
-      } catch {
-        continue;
-      } finally {
-        clearTimeout(timer);
-      }
-
-      if (!html) continue;
-      reachable++;
-
-      let fallbackSubfield = "Condensed Matter & Materials";
-      try {
-        const parsedSf = JSON.parse(sci.subfields || "[]") as string[];
-        if (parsedSf[0]) fallbackSubfield = parsedSf[0];
-      } catch {
-        // keep default
-      }
-
-      const parsed = extractHtmlMetadataAndText(html, finalUrl);
-      let detected = extractVacanciesFromText(
-        parsed.text,
-        finalUrl,
-        fallbackSubfield
-      );
-
-      // If no opening on homepage, peek at top 1 recruitment subpage under the SAME faculty path
-      if (detected.length === 0 && parsed.candidateLinks.length > 0) {
-        let basePathPrefix = "/";
-        try {
-          const b = new URL(finalUrl);
-          const tilde = b.pathname.match(/^(\/~[^/]+\/)/);
-          basePathPrefix = tilde ? tilde[1] : b.pathname.replace(/[^/]*$/, "");
-        } catch {
-          basePathPrefix = "/";
-        }
-        const joinLink = parsed.candidateLinks.find((l) => {
-          try {
-            const p = new URL(l);
-            return (
-              p.pathname.startsWith(basePathPrefix) &&
-              /(position|opening|vacanc|join|opportunit|recruit|phd|postdoc)/i.test(l)
-            );
-          } catch {
-            return false;
-          }
-        });
-        if (joinLink) {
-          const c2 = new AbortController();
-          const t2 = setTimeout(() => c2.abort(), 4500);
-          try {
-            const r2 = await fetch(joinLink, {
-              signal: c2.signal,
-              headers: {
-                "User-Agent": "DoomX-Academia-Monitor/0.2",
-                Accept: "text/html,*/*;q=0.8",
-              },
-            });
-            if (r2.ok && (r2.headers.get("content-type") || "").includes("html")) {
-              const subHtml = (await r2.text()).slice(0, 180000);
-              const subParsed = extractHtmlMetadataAndText(subHtml, joinLink);
-              detected = extractVacanciesFromText(
-                subParsed.text,
-                joinLink,
-                fallbackSubfield
-              );
-            }
-          } catch {
-            // ignore subpage error
-          } finally {
-            clearTimeout(t2);
-          }
-        }
-      }
-
-      if (detected.length > 0) {
-        const seenDegUrl = new Set<string>();
-        const deduped = detected.filter((v) => {
-          const k = `${v.degree_level}:${v.source_url}`;
-          if (seenDegUrl.has(k)) return false;
-          seenDegUrl.add(k);
-          return true;
-        });
-        professorsHiring++;
-        for (const vac of deduped.slice(0, 2)) {
-          const vacId = `lab:${crypto
-            .createHash("sha1")
-            .update(`${sci.id}:${vac.degree_level}:${vac.source_url}`)
-            .digest("hex")
-            .slice(0, 14)}`;
-          const res = insertVacancy.run(
-            vacId,
-            sci.id,
-            sci.name,
-            sci.institution_id,
-            sci.institution_name,
-            vac.title,
-            vac.degree_level,
-            sci.primary_field || "Physics",
-            vac.subfield,
-            sci.country,
-            sci.country_code,
-            sci.city,
-            vac.description,
-            vac.funding_info,
-            vac.deadline,
-            vac.source_url,
-            vac.source_url,
-            sci.email,
-            now,
-            now
-          );
-          if (res.changes > 0) {
-            vacanciesFound++;
-            insertUpdate.run(
-              `upd_vac_${vacId.slice(4)}`,
-              sci.id,
-              vac.source_url,
-              `Detected ${vac.degree_level} opening on ${sci.name}'s lab page: ${vac.title.slice(0, 110)}`,
-              now
-            );
-          }
-        }
-      }
+    while (next < targets.length && Date.now() - startedAt < timeBudgetMs) {
+      await visit(targets[next++]);
     }
   }
 
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  } catch (err) {
+    db.prepare(`UPDATE sync_runs SET status = 'failed', notes = ?, finished_at = ? WHERE id = ?`).run(
+      err instanceof Error ? err.message : "Crawl failed",
+      new Date().toISOString(),
+      runId
+    );
+    throw err;
+  }
 
-  return {
-    scanned: rows.length,
-    reachable,
-    vacanciesFound,
-    professorsHiring,
+  const count = (s: CrawlStatus) => outcomes.filter((o) => o.status === s).length;
+  const summary: CrawlRunSummary = {
+    runId,
+    checked: outcomes.length,
+    baselined: count("baseline"),
+    changed: count("changed"),
+    unchanged: count("unchanged"),
+    unreachable: count("unreachable"),
+    skippedRobots: count("skipped_robots"),
+    vacanciesExtracted: outcomes.reduce((n, o) => n + o.vacanciesDetected, 0),
+    vacanciesClosed: outcomes.reduce((n, o) => n + o.vacanciesClosed, 0),
+    outcomes,
   };
+  db.prepare(
+    `UPDATE sync_runs SET status = 'completed', vacancies_added = ?, notes = ?, finished_at = ? WHERE id = ?`
+  ).run(
+    summary.vacanciesExtracted,
+    `Checked ${summary.checked} pages (${summary.baselined} first visits, ${summary.changed} changed, ${summary.unchanged} unchanged, ${summary.unreachable} unreachable)`,
+    new Date().toISOString(),
+    runId
+  );
+  return summary;
+}
+
+function logUpdate(sciId: string, url: string, type: string, summary: string, now: string) {
+  getDb()
+    .prepare(
+      `INSERT INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(`upd_crawl_${crypto.randomBytes(8).toString("hex")}`, sciId, url, type, summary, now);
+}
+
+function storeVisit(
+  sci: Target,
+  url: string,
+  page: FetchedPage,
+  snap: SnapshotRow | undefined,
+  now: string
+): PageCrawlOutcome {
+  const db = getDb();
+  const outcome: PageCrawlOutcome = {
+    scientistId: sci.id,
+    scientistName: sci.name,
+    url,
+    status: "unreachable",
+    httpStatus: page.httpStatus,
+    vacanciesDetected: 0,
+    vacanciesClosed: 0,
+    discoveredSubpages: page.links,
+    summary: "",
+  };
+  const markVisited = (status: "active" | "unreachable") =>
+    db
+      .prepare(`UPDATE scientists SET last_crawled_at = ?, webpage_status = ? WHERE id = ?`)
+      .run(now, status, sci.id);
+  const touchSnapshot = () =>
+    db
+      .prepare(`UPDATE page_snapshots SET last_status_code = ?, last_checked_at = ? WHERE scientist_id = ?`)
+      .run(page.httpStatus ?? 0, now, sci.id);
+
+  if (page.kind === "robots") {
+    db.prepare(`UPDATE scientists SET last_crawled_at = ? WHERE id = ?`).run(now, sci.id);
+    return {
+      ...outcome,
+      status: "skipped_robots",
+      summary: "Not checked: the site's robots.txt does not allow it.",
+    };
+  }
+
+  if (page.kind === "unreachable" || page.kind === "gone") {
+    markVisited("unreachable");
+    touchSnapshot();
+    if (page.kind === "gone") outcome.vacanciesClosed = closeMissing(sci, [], "page removed", now);
+    return {
+      ...outcome,
+      summary:
+        page.kind === "gone"
+          ? `The page no longer exists (HTTP ${page.httpStatus}).`
+          : `Could not read the page (${page.httpStatus ? `HTTP ${page.httpStatus}` : "no answer"}).`,
+    };
+  }
+
+  markVisited("active");
+
+  if (page.kind === "not_modified") {
+    touchSnapshot();
+    db.prepare(
+      `UPDATE vacancies SET last_seen_at = ?
+       WHERE scientist_id = ? AND source = 'lab-crawler' AND status = 'open'`
+    ).run(now, sci.id);
+    return { ...outcome, status: "unchanged", summary: "No change since the last visit (HTTP 304)." };
+  }
+
+  const detected: ExtractedVacancy[] = [];
+  const seenIds: string[] = [];
+  for (const vac of page.vacancies) {
+    // Keyed by person and level, so moving a page does not relist the opening.
+    const id = `lab:${sha("sha1", `${sci.id}:${vac.degree_level}`, 16)}`;
+    seenIds.push(id);
+    const before = db.prepare(`SELECT status FROM vacancies WHERE id = ?`).get<{ status: string }>(id);
+    db.prepare(
+      `
+      INSERT INTO vacancies (
+        id, scientist_id, scientist_name, institution_id, institution_name,
+        title, degree_level, field, subfield, country, country_code, city,
+        description, funding_info, deadline, apply_url, source_url,
+        contact_email, status, source, detected_at, updated_at, last_seen_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 'lab-crawler', ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        updated_at = CASE
+          WHEN vacancies.status != 'open' OR vacancies.description != excluded.description
+            OR vacancies.deadline IS NOT excluded.deadline
+          THEN excluded.updated_at ELSE vacancies.updated_at END,
+        detected_at = CASE WHEN vacancies.status != 'open'
+          THEN excluded.detected_at ELSE vacancies.detected_at END,
+        scientist_name = excluded.scientist_name,
+        institution_id = excluded.institution_id,
+        institution_name = excluded.institution_name,
+        title = excluded.title,
+        field = excluded.field,
+        subfield = excluded.subfield,
+        description = excluded.description,
+        funding_info = excluded.funding_info,
+        deadline = excluded.deadline,
+        apply_url = excluded.apply_url,
+        source_url = excluded.source_url,
+        contact_email = excluded.contact_email,
+        status = 'open', closed_at = NULL, closed_reason = NULL,
+        last_seen_at = excluded.last_seen_at
+    `
+    ).run(
+      id, sci.id, sci.name, sci.institution_id, sci.institution_name,
+      vac.title, vac.degree_level, sci.primary_field || "Physics", vac.subfield,
+      sci.country, sci.country_code, sci.city, vac.description, vac.funding_info,
+      vac.deadline, vac.source_url, vac.source_url,
+      sci.email_kind === "shared" ? null : sci.email, now, now, now
+    );
+    if (before?.status !== "open") {
+      detected.push(vac);
+      logUpdate(
+        sci.id,
+        vac.source_url,
+        "vacancy_detected",
+        `New ${vac.degree_level} opening on ${sci.name}'s page: ${vac.title.slice(0, 140)}`,
+        now
+      );
+    }
+  }
+  outcome.vacanciesDetected = detected.length;
+  if (page.complete) {
+    outcome.vacanciesClosed = closeMissing(sci, seenIds, "no longer on the page", now);
+  }
+
+  const hash = sha("sha256", comparableText(page.text), 24);
+  // A page read without its recruitment page is not comparable with a full one.
+  const comparable =
+    page.complete && snap?.url === url && snap.last_text != null && snap.content_hash != null;
+  const added = comparable ? findAddedLines(snap.last_text!, page.text) : [];
+  const changed = comparable && snap.content_hash !== hash;
+
+  if (page.complete || !snap) {
+    db.prepare(
+      `
+      INSERT INTO page_snapshots (
+        scientist_id, url, etag, last_modified, content_hash, last_title, last_text_excerpt,
+        last_text, discovered_links, extractor_version, last_status_code, last_checked_at, last_changed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(scientist_id) DO UPDATE SET
+        url = excluded.url, etag = excluded.etag, last_modified = excluded.last_modified,
+        content_hash = excluded.content_hash, last_title = excluded.last_title,
+        last_text_excerpt = excluded.last_text_excerpt, last_text = excluded.last_text,
+        discovered_links = excluded.discovered_links, extractor_version = excluded.extractor_version,
+        last_status_code = excluded.last_status_code, last_checked_at = excluded.last_checked_at,
+        last_changed_at = COALESCE(excluded.last_changed_at, page_snapshots.last_changed_at)
+    `
+    ).run(
+      sci.id, url, page.etag, page.lastModified, page.complete ? hash : null, page.title || null,
+      page.excerpt || null, page.text, JSON.stringify(page.links), EXTRACTOR_VERSION,
+      page.httpStatus, now, changed ? now : null
+    );
+  } else touchSnapshot();
+
+  if (!comparable) {
+    return { ...outcome, status: "baseline", summary: "First visit: saved a copy to compare with next time." };
+  }
+  if (!changed) {
+    return { ...outcome, status: "unchanged", summary: "No change since the last visit." };
+  }
+
+  db.prepare(`UPDATE scientists SET last_webpage_update_at = ?, content_hash = ? WHERE id = ?`).run(
+    now,
+    hash,
+    sci.id
+  );
+  const summary = added.length
+    ? `New on the page: “${added[0].slice(0, 160)}”${added.length > 1 ? ` and ${added.length - 1} more line${added.length > 2 ? "s" : ""}` : ""}`
+    : "Some text was removed from the page.";
+  if (detected.length === 0) logUpdate(sci.id, url, "news_update", summary, now);
+  return { ...outcome, status: "changed", summary };
+}
+
+/** Closes this person's crawled openings that the page no longer shows. */
+function closeMissing(sci: Target, seenIds: string[], reason: string, now: string): number {
+  const db = getDb();
+  const open = db
+    .prepare(
+      `SELECT id, title, degree_level, source_url FROM vacancies
+       WHERE scientist_id = ? AND source = 'lab-crawler' AND status = 'open'`
+    )
+    .all<{ id: string; title: string; degree_level: string; source_url: string }>(sci.id)
+    .filter((v) => !seenIds.includes(v.id));
+  for (const v of open) {
+    db.prepare(
+      `UPDATE vacancies SET status = 'closed', closed_at = ?, closed_reason = ?, updated_at = ? WHERE id = ?`
+    ).run(now, reason, now, v.id);
+    logUpdate(
+      sci.id,
+      v.source_url,
+      "vacancy_closed",
+      `${v.degree_level} opening closed (${reason}): ${v.title.slice(0, 120)}`,
+      now
+    );
+  }
+  return open.length;
 }

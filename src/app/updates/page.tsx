@@ -14,7 +14,7 @@ import {
 export const metadata: Metadata = {
   title: "Webpage Update Feed — DoomX Academia",
   description:
-    "Chronological stream of monitored physicist webpages, verified lab profiles, and newly detected PhD, PostDoc, and Master openings.",
+    "Chronological stream of monitored lab webpages, and newly detected PhD, PostDoc, and Master openings.",
 };
 
 async function UpdatesContent() {
@@ -31,16 +31,14 @@ async function UpdatesContent() {
           <div className="hero-top">
             <div>
               <div className="hero-kicker">
-                Phase 3 · Self-Hosted Continuous Monitor
+                Lab Page Monitor
               </div>
               <h1 className="page-title">
                 Lab Webpage Updates &amp; Newly Detected Openings
               </h1>
               <p className="page-subtitle">
-                Tracking {stats.total_scientists} physicist webpages and open
-                academic announcements ({stats.recent_updates_count} events logged).
-                Runs locally via <code>npm run crawl</code>, GitHub Actions cron, or
-                on-demand below—no Google Cloud required.
+                Tracking {stats.total_scientists} researchers ({stats.recent_updates_count} events logged).
+                Lab pages are checked in rotation by <code>npm run crawl</code>.
               </p>
             </div>
             <Link href="/submit" className="btn btn-secondary">
@@ -67,15 +65,15 @@ async function UpdatesContent() {
               }}
             >
               <div>
-                <strong>Autonomous Webpage Diff Crawler</strong>
+                <strong>Latest Check</strong>
                 <div className="mono-meta" style={{ marginTop: "3px" }}>
                   {lastMonitor
                     ? `Last run: ${String(lastMonitor.finished_at || lastMonitor.started_at).slice(0, 19).replace("T", " ")} UTC · ${String(lastMonitor.notes || "")}`
-                    : "Ready to run first conditional ETag / SHA-256 diff scan across registered lab URLs."}
+                    : "No checks have run yet."}
                 </div>
               </div>
             </div>
-            <CrawlTriggerButton limit={6} />
+            {process.env.NODE_ENV === "development" && <CrawlTriggerButton limit={6} />}
           </div>
         </div>
       </section>
@@ -95,7 +93,7 @@ async function UpdatesContent() {
                     }}
                   >
                     <span className="update-type">
-                      {u.update_type.replace("_", " ")}
+                      {u.update_type.replaceAll("_", " ")}
                     </span>
                     <Link
                       href={`/scientists/${encodeURIComponent(u.scientist_id)}`}

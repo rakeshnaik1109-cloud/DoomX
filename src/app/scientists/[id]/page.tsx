@@ -93,7 +93,7 @@ async function ScientistProfileContent({ params }: PageProps) {
                   </a>
                 ) : null;
               })()}
-              {scientist.email && (
+              {scientist.email && scientist.email_kind !== "shared" && (
                 <a
                   href={`mailto:${scientist.email}`}
                   className="btn btn-secondary"
@@ -159,9 +159,13 @@ async function ScientistProfileContent({ params }: PageProps) {
                           </span>
                           <span className="tag">{vac.subfield}</span>
                         </div>
-                        {vac.deadline && (
-                          <span className="mono-meta">Deadline: {vac.deadline}</span>
-                        )}
+                        <span className="mono-meta">
+                          {vac.status !== "open"
+                            ? "Closed"
+                            : vac.deadline
+                              ? `Deadline: ${vac.deadline}`
+                              : ""}
+                        </span>
                       </div>
                       <h3
                         style={{
@@ -206,10 +210,11 @@ async function ScientistProfileContent({ params }: PageProps) {
 
             <OutreachEmailDraft
               professorName={scientist.name}
-              institution={scientist.institution_name || "your institution"}
+              institution={scientist.institution_name}
               field={scientist.primary_field}
               subfield={scientist.subfields[0] || scientist.primary_field}
               email={scientist.email}
+              sharedEmail={scientist.email_kind === "shared"}
               researchSummary={scientist.research_summary}
             />
           </div>
@@ -230,7 +235,9 @@ async function ScientistProfileContent({ params }: PageProps) {
                 </div>
                 {scientist.email && (
                   <div>
-                    <div className="filter-label">Academic Contact</div>
+                    <div className="filter-label">
+                      {scientist.email_kind === "shared" ? "Office Email (Shared)" : "Academic Contact"}
+                    </div>
                     <a href={`mailto:${scientist.email}`} className="inline-link">
                       {scientist.email}
                     </a>
@@ -274,11 +281,13 @@ async function ScientistProfileContent({ params }: PageProps) {
                   </div>
                 )}
                 <div style={{ marginTop: "6px", display: "flex", flexDirection: "column", gap: "8px" }}>
-                  <CrawlTriggerButton
-                    scientistId={scientist.id}
-                    variant="secondary"
-                    label="↻ Check Webpage Now"
-                  />
+                  {process.env.NODE_ENV === "development" && (
+                    <CrawlTriggerButton
+                      scientistId={scientist.id}
+                      variant="secondary"
+                      label="↻ Check Webpage Now"
+                    />
+                  )}
                   <ClaimProfileDrawer
                     scientistId={scientist.id}
                     initialTitle={scientist.title}
@@ -295,7 +304,7 @@ async function ScientistProfileContent({ params }: PageProps) {
               <h2 className="panel-title">Webpage Update Log</h2>
               {updates.length === 0 ? (
                 <p style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>
-                  Initial verification logged.
+                  No changes recorded yet.
                 </p>
               ) : (
                 <div className="timeline">
@@ -303,7 +312,7 @@ async function ScientistProfileContent({ params }: PageProps) {
                     <div key={u.id} className="timeline-item">
                       <div className="timeline-head">
                         <span className="update-type">
-                          {u.update_type.replace("_", " ")}
+                          {u.update_type.replaceAll("_", " ")}
                         </span>
                         <span className="mono-meta">{u.detected_at.slice(0, 10)}</span>
                       </div>

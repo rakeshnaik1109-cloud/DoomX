@@ -2,10 +2,48 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "doomx.db");
+const DB_PATH = process.env.DOOMX_DB_PATH
+  ? path.resolve(process.env.DOOMX_DB_PATH)
+  : path.join(process.cwd(), "data", "doomx.db");
+const DATA_DIR = path.dirname(DB_PATH);
 
 let dbInstance: DatabaseSync | null = null;
+
+function addColumn(db: DatabaseSync, table: string, column: string, ddl: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+  if (cols.some((c) => c.name === column)) return;
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  } catch (err) {
+    // Another process (e.g. a parallel build worker) may have added it first.
+    if (!/duplicate column/i.test(String(err))) throw err;
+  }
+}
+
+/** Brings databases created by earlier versions up to date. Safe to re-run. */
+function migrate(db: DatabaseSync) {
+  addColumn(db, "scientists", "email_kind", "TEXT NOT NULL DEFAULT 'direct'");
+  addColumn(db, "vacancies", "last_seen_at", "TEXT");
+  addColumn(db, "vacancies", "closed_at", "TEXT");
+  addColumn(db, "vacancies", "closed_reason", "TEXT");
+  addColumn(db, "page_snapshots", "last_text", "TEXT");
+  addColumn(db, "page_snapshots", "extractor_version", "INTEGER NOT NULL DEFAULT 0");
+
+  const version = db.prepare(`PRAGMA user_version`).get<{ user_version: number }>();
+  if ((version?.user_version ?? 0) < 1) {
+    // Older versions logged every indexed profile as a "webpage update" and
+    // stamped profiles as crawled when they were only imported.
+    db.exec(`
+      DELETE FROM webpage_updates
+        WHERE update_type = 'profile_verified'
+          AND id NOT LIKE 'upd_comm%' AND id NOT LIKE 'upd_claim%';
+      UPDATE scientists SET last_crawled_at = NULL, last_webpage_update_at = NULL
+        WHERE id NOT IN (SELECT scientist_id FROM page_snapshots)
+          AND source != 'community';
+      PRAGMA user_version = 1;
+    `);
+  }
+}
 
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
@@ -16,6 +54,7 @@ export function getDb(): DatabaseSync {
 
   const db = new DatabaseSync(DB_PATH);
   db.exec(`
+    PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
 
@@ -147,6 +186,18 @@ export function getDb(): DatabaseSync {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS moderation_queue (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      scientist_id TEXT,
+      payload TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_moderation_status ON moderation_queue(status);
+    CREATE INDEX IF NOT EXISTS idx_scientists_crawled ON scientists(last_crawled_at);
     CREATE INDEX IF NOT EXISTS idx_scientists_country ON scientists(country_code);
     CREATE INDEX IF NOT EXISTS idx_scientists_field ON scientists(primary_field);
     CREATE INDEX IF NOT EXISTS idx_scientists_institution ON scientists(institution_id);
@@ -160,10 +211,40 @@ export function getDb(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_alerts_session ON saved_alerts(session_key);
   `);
 
+  migrate(db);
   dbInstance = db;
   return db;
 }
 
+/** Runs `fn` atomically; rolls back if it throws. Do not await inside `fn`. */
+export function inTransaction<T>(fn: () => T): T {
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+/** Folds the write-ahead log into the main file so it can be copied or cached. */
+export function checkpointAndCloseDb() {
+  if (!dbInstance) return;
+  dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+  dbInstance.close();
+  dbInstance = null;
+}
+
 export function getDbPath(): string {
   return DB_PATH;
+}
+
+/** Folder holding the committed faculty snapshots used when a site is down. */
+export function getSnapshotDir(): string {
+  return process.env.DOOMX_SNAPSHOT_DIR
+    ? path.resolve(process.env.DOOMX_SNAPSHOT_DIR)
+    : path.join(process.cwd(), "data");
 }

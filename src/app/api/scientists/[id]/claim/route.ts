@@ -1,46 +1,25 @@
 import { NextResponse } from "next/server";
+import { rateLimit, readJsonBody, requireSameOrigin } from "@/lib/api-guard";
 import { ensureSeeded } from "@/lib/ingest/physics";
-import { claimScientistProfile } from "@/lib/queries";
+import { queueForReview } from "@/lib/moderation";
+import { getScientistById } from "@/lib/queries";
+import { parseClaim } from "@/lib/validation";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const denied = requireSameOrigin(request) ?? rateLimit(request, "claim", 5, 100);
+  if (denied) return denied;
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+
   await ensureSeeded();
   const { id } = await context.params;
-  const decodedId = decodeURIComponent(id);
+  const scientist = getScientistById(decodeURIComponent(id))?.scientist;
+  if (!scientist) return NextResponse.json({ error: "Scientist not found" }, { status: 404 });
 
-  try {
-    const body = (await request.json()) as Record<string, unknown>;
-    const labUrl = body.labUrl ? String(body.labUrl).trim() : undefined;
-    if (labUrl) {
-      try {
-        new URL(labUrl);
-      } catch {
-        return NextResponse.json(
-          { error: "Lab URL must be a valid http:// or https:// URL." },
-          { status: 400 }
-        );
-      }
-    }
+  const input = parseClaim(parsed.body);
+  if ("error" in input) return NextResponse.json({ error: input.error }, { status: 400 });
 
-    const updated = claimScientistProfile(decodedId, {
-      title: body.title ? String(body.title) : undefined,
-      labUrl,
-      email: body.email ? String(body.email) : undefined,
-      orcid: body.orcid ? String(body.orcid) : undefined,
-      researchSummary: body.researchSummary ? String(body.researchSummary) : undefined,
-    });
-
-    if (!updated) {
-      return NextResponse.json({ error: "Scientist not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ ok: true, scientist: updated.scientist });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not update profile" },
-      { status: 400 }
-    );
-  }
+  const queued = queueForReview("claim", input.value, scientist.id);
+  if ("error" in queued) return NextResponse.json(queued, { status: 503 });
+  return NextResponse.json({ ok: true, status: "pending_review" }, { status: 202 });
 }

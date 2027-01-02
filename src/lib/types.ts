@@ -36,6 +36,8 @@ export interface Scientist {
   inspire_id: string | null;
   openalex_id: string | null;
   email: string | null;
+  /** "shared" addresses reach an office or assistant, not the person. */
+  email_kind: "direct" | "shared";
   homepage_url: string | null;
   lab_url: string | null;
   research_summary: string | null;
@@ -73,6 +75,9 @@ export interface Vacancy {
   source: string;
   detected_at: string;
   updated_at: string;
+  last_seen_at?: string | null;
+  closed_at?: string | null;
+  closed_reason?: string | null;
 }
 
 export interface WebpageUpdate {
@@ -84,6 +89,7 @@ export interface WebpageUpdate {
   url: string;
   update_type:
     | "vacancy_detected"
+    | "vacancy_closed"
     | "news_update"
     | "profile_verified"
     | "publication_sync";

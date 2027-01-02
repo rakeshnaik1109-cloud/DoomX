@@ -6,7 +6,7 @@ export function Footer() {
       <div className="container footer-inner">
         <div>
           <strong>DoomX Academia</strong> — Unified Global Scientist Directory &amp;
-          Academic Vacancy Tracker (Physics Edition)
+          Academic Vacancy Tracker
         </div>
         <div className="card-links">
           <Link href="/" className="inline-link">

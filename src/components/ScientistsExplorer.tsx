@@ -504,7 +504,11 @@ export function ScientistsExplorer({
                         <a
                           href={`mailto:${sci.email}`}
                           className="inline-link"
-                          title={sci.email}
+                          title={
+                            sci.email_kind === "shared"
+                              ? `${sci.email} (shared office address)`
+                              : sci.email
+                          }
                         >
                           ✉ Email
                         </a>

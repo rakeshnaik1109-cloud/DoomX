@@ -205,7 +205,7 @@ export async function syncMultiFieldFromOpenSources(
       research_summary, publications_count, citations_count,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, 0, 0, ?, ?, 'pending', ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       primary_field = excluded.primary_field,
       subfields = excluded.subfields,
@@ -225,15 +225,26 @@ export async function syncMultiFieldFromOpenSources(
       id, scientist_id, scientist_name, institution_id, institution_name,
       title, degree_level, field, subfield, country, country_code, city,
       region, description, funding_info, deadline, apply_url, source_url,
-      contact_email, status, source, detected_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+      contact_email, status, source, detected_at, updated_at, last_seen_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?,
+      strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       field = excluded.field,
       subfield = excluded.subfield,
       description = excluded.description,
+      deadline = excluded.deadline,
+      apply_url = excluded.apply_url,
+      status = excluded.status,
+      last_seen_at = excluded.last_seen_at,
+      closed_at = NULL,
+      closed_reason = NULL,
       updated_at = excluded.updated_at
   `);
+
+  const findSameJob = db.prepare(
+    `SELECT id FROM vacancies WHERE (id = ? OR id LIKE ?) AND id != ? LIMIT 1`
+  );
 
   const rorCache = new Map<
     string,
@@ -345,8 +356,8 @@ export async function syncMultiFieldFromOpenSources(
             null,
             null,
             `ORCID-verified researcher in ${spec.subfield} at ${inst.name.replace(/\.+$/, "")}.`,
-            now,
-            now,
+            null,
+            null,
             crypto.createHash("sha1").update(sciId).digest("hex").slice(0, 16),
             "orcid+ror",
             now,
@@ -405,8 +416,8 @@ export async function syncMultiFieldFromOpenSources(
             null,
             null,
             `Published in ${spec.subfield}: "${(paper.title || "").slice(0, 130)}" at ${inst.name.replace(/\.+$/, "")}.`,
-            now,
-            now,
+            null,
+            null,
             crypto.createHash("sha1").update(sciId).digest("hex").slice(0, 16),
             "europepmc+ror",
             now,
@@ -448,6 +459,11 @@ export async function syncMultiFieldFromOpenSources(
           const m = hit.metadata;
           const rawInst = m.institutions?.[0]?.value;
           if (!rawInst || !m.position) continue;
+          // The same INSPIRE job can match several field queries: list it once.
+          const ownId = `inspire-mf:${hit.id}:${spec.field.slice(0, 4).toLowerCase()}`;
+          if (findSameJob.get(`inspire-job:${hit.id}`, `inspire-mf:${hit.id}:%`, ownId)) {
+            continue;
+          }
           const inst = await resolveViaRor(rawInst);
           if (!inst) continue;
 
@@ -482,8 +498,8 @@ export async function syncMultiFieldFromOpenSources(
               m.urls?.[0]?.value || inst.website_url || `https://inspirehep.net/jobs/${hit.id}`,
               inst.website_url,
               `Supervising ${spec.subfield} openings at ${inst.name.replace(/\.+$/, "")}.`,
-              now,
-              now,
+              null,
+              null,
               crypto.createHash("sha1").update(inst.id).digest("hex").slice(0, 16),
               "inspire-hep+ror",
               now,
@@ -492,7 +508,7 @@ export async function syncMultiFieldFromOpenSources(
             totalScientists++;
           }
 
-          const vacId = `inspire-mf:${hit.id}:${spec.field.slice(0, 4).toLowerCase()}`;
+          const vacId = ownId;
           upsertVacancy.run(
             vacId,
             sciId,

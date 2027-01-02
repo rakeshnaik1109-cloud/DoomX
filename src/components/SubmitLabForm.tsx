@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { ACADEMIC_FIELDS, FIELD_SUBFIELDS } from "@/lib/physics-taxonomy";
 
@@ -47,7 +46,7 @@ export function SubmitLabForm() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
 
   const subfieldOptions = FIELD_SUBFIELDS[field] || FIELD_SUBFIELDS.Physics;
 
@@ -55,7 +54,7 @@ export function SubmitLabForm() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
-    setCreatedId(null);
+    setSent(false);
 
     const countryObj = COMMON_COUNTRIES.find((c) => c.code === countryCode);
 
@@ -92,7 +91,7 @@ export function SubmitLabForm() {
       if (!res.ok) {
         setError(data.error || "Could not submit profile.");
       } else {
-        setCreatedId(data.scientistId);
+        setSent(true);
         setScientistName("");
         setInstitutionName("");
         setHomepageUrl("");
@@ -116,15 +115,9 @@ export function SubmitLabForm() {
         </div>
       )}
 
-      {createdId && (
+      {sent && (
         <div className="alert alert-success" style={{ marginBottom: "16px" }}>
-          Profile and monitoring entry saved!{" "}
-          <Link
-            href={`/scientists/${encodeURIComponent(createdId)}`}
-            className="inline-link"
-          >
-            View created profile →
-          </Link>
+          Thank you. Your entry will appear in the directory after a review.
         </div>
       )}
 

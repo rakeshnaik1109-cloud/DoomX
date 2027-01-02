@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import dns from "node:dns";
 import fs from "node:fs";
 import path from "node:path";
-import { getDb } from "../db";
+import { getDb, getSnapshotDir } from "../db";
 import {
   COUNTRY_CENTROIDS,
   isDirectFacultyOrLabUrl,
@@ -1167,7 +1167,7 @@ export function upsertIndiaFacultyBatch(
       research_summary, publications_count, citations_count,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, 'India', 'IN', ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, 'India', 'IN', ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'pending', ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       primary_field = excluded.primary_field,
@@ -1180,11 +1180,6 @@ export function upsertIndiaFacultyBatch(
       lab_url = excluded.lab_url,
       research_summary = excluded.research_summary,
       updated_at = excluded.updated_at
-  `);
-
-  const insertUpdate = db.prepare(`
-    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, 'profile_verified', ?, ?)
   `);
 
   for (const { inst, list } of batches) {
@@ -1228,8 +1223,8 @@ export function upsertIndiaFacultyBatch(
         prof.facultyUrl,
         bestUrl,
         summary,
-        now,
-        now,
+        null,
+        null,
         crypto.createHash("sha1").update(bestUrl).digest("hex").slice(0, 16),
         "india-dept-directory",
         now,
@@ -1237,13 +1232,6 @@ export function upsertIndiaFacultyBatch(
       );
       professorsAdded++;
 
-      insertUpdate.run(
-        `upd_${idPrefix}_${slug}`,
-        sciId,
-        bestUrl,
-        `Indexed ${prof.title} ${prof.name} (${inst.name} · ${field}) faculty/lab webpage.`,
-        now
-      );
     }
   }
 
@@ -1390,7 +1378,7 @@ async function scrapeIOP(): Promise<ParsedFaculty[]> {
   return results;
 }
 
-const SNAPSHOT_FILE = path.join(process.cwd(), "data", "india-faculty-snapshot.json");
+const SNAPSHOT_FILE = path.join(getSnapshotDir(), "india-faculty-snapshot.json");
 
 type SnapshotMap = Record<
   string,

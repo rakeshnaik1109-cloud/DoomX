@@ -10,7 +10,10 @@
     "seed": "tsx scripts/seed-physics.ts",
     "seed:all": "tsx scripts/seed-all.ts",
     "crawl": "tsx scripts/crawl-monitor.ts",
-    "build:pages": "tsx scripts/build-pages.ts"
+    "build:pages": "tsx scripts/build-pages.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "moderate": "tsx scripts/moderate.ts"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -18,12 +21,19 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.3",
+    "@fontsource-variable/newsreader": "^6.0.3",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tsx": "^4.23.16",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

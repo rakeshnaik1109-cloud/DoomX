@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getDb } from "../db";
+import { housekeeping, tidyAfterSync } from "../maintenance";
 import {
   COUNTRY_CENTROIDS,
   mapArxivCategoriesToSubfields,
@@ -233,7 +234,6 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       email = COALESCE(excluded.email, scientists.email),
       homepage_url = COALESCE(excluded.homepage_url, scientists.homepage_url),
       lab_url = COALESCE(excluded.lab_url, scientists.lab_url),
-      last_crawled_at = COALESCE(excluded.last_crawled_at, scientists.last_crawled_at),
       last_webpage_update_at = COALESCE(excluded.last_webpage_update_at, scientists.last_webpage_update_at),
       updated_at = excluded.updated_at
   `);
@@ -243,8 +243,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       id, scientist_id, scientist_name, institution_id, institution_name,
       title, degree_level, field, subfield, country, country_code, city,
       region, description, funding_info, deadline, apply_url, source_url,
-      contact_email, status, source, detected_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Physics', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      contact_email, status, source, detected_at, updated_at, last_seen_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Physics', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     ON CONFLICT(id) DO UPDATE SET
       scientist_id = COALESCE(excluded.scientist_id, vacancies.scientist_id),
       scientist_name = COALESCE(excluded.scientist_name, vacancies.scientist_name),
@@ -253,6 +254,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       deadline = excluded.deadline,
       apply_url = excluded.apply_url,
       status = excluded.status,
+      last_seen_at = excluded.last_seen_at,
+      closed_at = NULL,
+      closed_reason = NULL,
       updated_at = excluded.updated_at
   `);
 
@@ -512,9 +516,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           `Research group active in ${authorSubfields.join(", ")} at ${instResolved.name.replace(/\.+$/, "")}.`,
           0,
           0,
-          now,
+          null,
           job.updated || now,
-          "active",
+          "pending",
           crypto.createHash("sha1").update(homepageUrl || scientistId).digest("hex").slice(0, 16),
           "inspire-hep",
           aHit.created || now,
@@ -559,9 +563,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           `Supervising contact for ${primarySubfield} openings at ${instResolved.name}.`,
           0,
           0,
-          now,
+          null,
           job.updated || now,
-          "active",
+          "pending",
           crypto.createHash("sha1").update(announcementUrl || scientistId).digest("hex").slice(0, 16),
           "inspire-hep",
           now,
@@ -697,9 +701,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
         `Active researcher in ${subfields.join(", ")} affiliated with ${instResolved.name}.`,
         0,
         0,
-        now,
-        hit.updated || now,
-        "active",
+        null,
+        null,
+        "pending",
         crypto.createHash("sha1").update(homepageUrl || scientistId).digest("hex").slice(0, 16),
         "inspire-hep",
         hit.created || now,
@@ -707,16 +711,6 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
       );
       scientistsAdded++;
 
-      if (homepageUrl) {
-        insertUpdate.run(
-          `upd_prof_${hit.id}`,
-          scientistId,
-          homepageUrl,
-          "profile_verified",
-          `Verified affiliation at ${instResolved.name} (${instResolved.country}) & research tracks.`,
-          hit.updated || now
-        );
-      }
     }
 
     // 3. Enrich with ORCID global Physics researchers (ORCID kept in orcid column only)
@@ -775,9 +769,9 @@ export async function syncPhysicsFromOpenSources(): Promise<SyncSummary> {
           `ORCID-verified researcher in ${topic.subfield} at ${instResolved.name}.`,
           0,
           0,
-          now,
-          now,
-          "active",
+          null,
+          null,
+          "pending",
           crypto.createHash("sha1").update(scientistId).digest("hex").slice(0, 16),
           "orcid",
           now,
@@ -827,11 +821,14 @@ let seedPromise: Promise<void> | null = null;
 export async function ensureSeeded(): Promise<void> {
   const db = getDb();
   const row = db.prepare(`SELECT COUNT(*) AS count FROM scientists`).get<{ count: number }>();
-  if (row && row.count > 0) return;
+  if (row && row.count > 0) {
+    housekeeping();
+    return;
+  }
 
   if (!seedPromise) {
     seedPromise = syncPhysicsFromOpenSources()
-      .then(() => undefined)
+      .then(() => void tidyAfterSync())
       .finally(() => {
         seedPromise = null;
       });

@@ -167,7 +167,7 @@ export async function syncUniversityProfessors(): Promise<{
       research_summary, publications_count, citations_count,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'pending', ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       primary_field = excluded.primary_field,
@@ -184,11 +184,6 @@ export async function syncUniversityProfessors(): Promise<{
       updated_at = excluded.updated_at
   `);
 
-  const insertUpdate = db.prepare(`
-    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
-
   // 1. Wikidata SPARQL: real university professors across 30+ global universities with personal/faculty websites
   const sparqlQuery = `
 SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?countryLabel ?orcid WHERE {
@@ -200,6 +195,7 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
   ?inst wdt:P17 ?country .
   ?country wdt:P297 ?countryCode .
   OPTIONAL { ?person wdt:P496 ?orcid . }
+  FILTER NOT EXISTS { ?person wdt:P570 ?dateOfDeath . }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 } LIMIT 120
 `.trim();
@@ -281,8 +277,8 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
       website,
       website,
       `Professor in ${occInfo.subfield} at ${instName} (${countryName}).`,
-      now,
-      now,
+      null,
+      null,
       crypto.createHash("sha1").update(website).digest("hex").slice(0, 16),
       "wikidata+university",
       now,
@@ -290,14 +286,6 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
     );
     professorsAdded++;
 
-    insertUpdate.run(
-      `upd_prof_wd_${qid}`,
-      sciId,
-      website,
-      "profile_verified",
-      `Verified Professor faculty webpage at ${instName} (${countryName}).`,
-      now
-    );
   }
 
   // 2. INSPIRE-HEP Faculty (SENIOR & JUNIOR professors with verified university/personal URLs)
@@ -420,8 +408,8 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
         facultyUrl,
         facultyUrl,
         `${academicTitle} in ${subfields.join(", ")} at ${instResolved.name.replace(/\.+$/, "")}.`,
-        now,
-        hit.updated || now,
+        null,
+        null,
         crypto.createHash("sha1").update(facultyUrl).digest("hex").slice(0, 16),
         "inspire-hep",
         hit.created || now,
@@ -429,14 +417,6 @@ SELECT ?person ?personLabel ?website ?inst ?instLabel ?occ ?countryCode ?country
       );
       professorsAdded++;
 
-      insertUpdate.run(
-        `upd_fac_${hit.id}`,
-        sciId,
-        facultyUrl,
-        "profile_verified",
-        `Verified faculty webpage for ${academicTitle} ${name} at ${instResolved.name}.`,
-        hit.updated || now
-      );
     }
   }
 

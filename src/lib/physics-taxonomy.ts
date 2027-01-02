@@ -129,6 +129,13 @@ export function mapInspireRanksToDegreeLevels(
   return Array.from(levels);
 }
 
+/** Malformed pages contain entities outside Unicode; those must not throw. */
+function codePointToText(code: number): string {
+  if (!Number.isFinite(code) || code < 32 || code > 0x10ffff) return " ";
+  if (code >= 0xd800 && code <= 0xdfff) return " ";
+  return String.fromCodePoint(code);
+}
+
 export function stripHtml(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, " ")
@@ -136,19 +143,17 @@ export function stripHtml(html: string): string {
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
-      const code = parseInt(hex, 16);
-      return code === 10 || code === 13 ? " " : String.fromCodePoint(code);
+      return codePointToText(parseInt(hex, 16));
     })
     .replace(/&#(\d+);/g, (_, dec) => {
-      const code = parseInt(dec, 10);
-      return code === 10 || code === 13 ? " " : String.fromCodePoint(code);
+      return codePointToText(parseInt(dec, 10));
     })
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&apos;/gi, "'")
+    .replace(/&amp;/gi, "&") // last, so "&amp;lt;" stays the literal text "&lt;"
     .replace(/\s+/g, " ")
     .trim();
 }

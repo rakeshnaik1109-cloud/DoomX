@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getDb } from "../db";
+import { getDb, getSnapshotDir } from "../db";
 import {
   COUNTRY_CENTROIDS,
   isDirectFacultyOrLabUrl,
@@ -808,8 +808,7 @@ async function scrapeRIKEN(): Promise<GlobalFacultyRecord[]> {
 }
 
 const GLOBAL_SNAPSHOT_FILE = path.join(
-  process.cwd(),
-  "data",
+  getSnapshotDir(),
   "global-faculty-snapshot.json"
 );
 
@@ -911,7 +910,7 @@ export async function syncGlobalUniversityFaculty(): Promise<{
       research_summary, publications_count, citations_count,
       last_crawled_at, last_webpage_update_at, webpage_status, content_hash,
       source, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, 0, 0, ?, ?, 'pending', ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       primary_field = excluded.primary_field,
@@ -924,11 +923,6 @@ export async function syncGlobalUniversityFaculty(): Promise<{
       lab_url = excluded.lab_url,
       research_summary = excluded.research_summary,
       updated_at = excluded.updated_at
-  `);
-
-  const insertUpdate = db.prepare(`
-    INSERT OR IGNORE INTO webpage_updates (id, scientist_id, url, update_type, summary, detected_at)
-    VALUES (?, ?, ?, 'profile_verified', ?, ?)
   `);
 
   for (const { inst, list } of merged) {
@@ -974,8 +968,8 @@ export async function syncGlobalUniversityFaculty(): Promise<{
         p.facultyUrl,
         bestUrl,
         summary,
-        now,
-        now,
+        null,
+        null,
         crypto.createHash("sha1").update(bestUrl).digest("hex").slice(0, 16),
         "global-dept-directory",
         now,
@@ -983,13 +977,6 @@ export async function syncGlobalUniversityFaculty(): Promise<{
       );
       professorsAdded++;
 
-      insertUpdate.run(
-        `upd_glb_${slug}`,
-        sciId,
-        bestUrl,
-        `Indexed ${p.title} ${p.name} (${inst.name}, ${inst.country_code}) faculty/lab webpage.`,
-        now
-      );
     }
   }
 

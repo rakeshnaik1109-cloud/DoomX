@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 interface Props {
@@ -20,7 +19,6 @@ export function ClaimProfileDrawer({
   initialOrcid,
   initialSummary,
 }: Props) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [labUrl, setLabUrl] = useState(initialLabUrl);
@@ -57,8 +55,7 @@ export function ClaimProfileDrawer({
         setIsError(true);
         setMessage(data.error || "Could not update profile.");
       } else {
-        setMessage("Profile claimed and monitoring URL updated!");
-        router.refresh();
+        setMessage("Thank you. Your changes will appear after a review.");
       }
     } catch {
       setIsError(true);
@@ -76,7 +73,7 @@ export function ClaimProfileDrawer({
         className="btn btn-secondary"
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? "Close Profile Editor" : "✎ Claim / Update Profile"}
+        {open ? "Close Profile Editor" : "✎ Suggest a Correction"}
       </button>
 
       {open && (
@@ -88,7 +85,7 @@ export function ClaimProfileDrawer({
               marginBottom: "10px",
             }}
           >
-            Claim &amp; Verify Researcher Metadata
+            Suggest Changes to This Profile
           </h3>
 
           {message && (
@@ -171,7 +168,7 @@ export function ClaimProfileDrawer({
               disabled={saving}
               className="btn btn-primary btn-sm"
             >
-              {saving ? "Saving..." : "Verify & Save Changes"}
+              {saving ? "Sending..." : "Send for Review"}
             </button>
           </div>
         </form>

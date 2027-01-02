@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse, connection } from "next/server";
+import { rateLimit, readJsonBody, requireSameOrigin } from "@/lib/api-guard";
 import { ensureSeeded } from "@/lib/ingest/physics";
 import {
   createSavedAlert,
@@ -25,6 +26,7 @@ function attachCookie(res: NextResponse, key: string, isNew: boolean) {
     res.cookies.set(COOKIE_NAME, key, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.DOOMX_SITE_URL?.startsWith("https://") ?? false,
       path: "/",
       maxAge: 60 * 60 * 24 * 365,
     });
@@ -41,17 +43,21 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = requireSameOrigin(request) ?? rateLimit(request, "watchlist", 300, 20_000);
+  if (denied) return denied;
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const { body } = parsed;
   await ensureSeeded();
   const { key, isNew } = await resolveSessionKey();
 
   try {
-    const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action || "");
 
     if (action === "bookmark") {
       const itemType = body.itemType === "vacancy" ? "vacancy" : "scientist";
       const itemId = String(body.itemId || "").trim();
-      if (!itemId) {
+      if (!itemId || itemId.length > 300) {
         return NextResponse.json({ error: "Missing itemId" }, { status: 400 });
       }
       const res = toggleBookmark(key, itemType, itemId);
@@ -60,12 +66,16 @@ export async function POST(request: Request) {
     }
 
     if (action === "alert") {
+      const text = (value: unknown) => String(value || "ALL").slice(0, 120);
+      if (getWatchlistData(key).alerts.length >= 50) {
+        return NextResponse.json({ error: "You can keep up to 50 alerts." }, { status: 400 });
+      }
       const alertId = createSavedAlert(key, {
-        label: body.label ? String(body.label) : undefined,
-        field: body.field ? String(body.field) : "ALL",
-        subfield: body.subfield ? String(body.subfield) : "ALL",
-        countryCode: body.countryCode ? String(body.countryCode) : "ALL",
-        degreeLevel: body.degreeLevel ? String(body.degreeLevel) : "ALL",
+        label: body.label ? String(body.label).slice(0, 120) : undefined,
+        field: text(body.field),
+        subfield: text(body.subfield),
+        countryCode: text(body.countryCode),
+        degreeLevel: text(body.degreeLevel),
       });
       const data = getWatchlistData(key);
       return attachCookie(
@@ -77,14 +87,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ error: "Unknown watchlist action" }, { status: 400 });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Invalid watchlist request" },
-      { status: 400 }
-    );
+    console.error("Watchlist change failed:", err);
+    return NextResponse.json({ error: "Could not update the watchlist." }, { status: 500 });
   }
 }
 
 export async function DELETE(request: Request) {
+  const denied = requireSameOrigin(request) ?? rateLimit(request, "watchlist", 300, 20_000);
+  if (denied) return denied;
   await ensureSeeded();
   const { key, isNew } = await resolveSessionKey();
   const url = new URL(request.url);

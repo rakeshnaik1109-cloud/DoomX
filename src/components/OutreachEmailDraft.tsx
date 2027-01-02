@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-
-type InquiryType = "PhD" | "PostDoc" | "Master" | "JRF" | "Internship";
+import { buildOutreachDraft, mailtoLink, type InquiryType } from "@/lib/shared/outreach";
 
 interface Props {
   professorName: string;
-  institution: string;
+  institution: string | null;
   field: string;
   subfield: string;
   email: string | null;
+  /** The address belongs to an office or department, not to the professor. */
+  sharedEmail?: boolean;
   researchSummary: string | null;
 }
 
@@ -21,71 +22,13 @@ const INTENT_LABELS: Record<InquiryType, string> = {
   Internship: "Research Internship",
 };
 
-function buildDraft(
-  intent: InquiryType,
-  professorName: string,
-  institution: string,
-  field: string,
-  subfield: string,
-  researchSummary: string | null,
-  studentName: string,
-  studentBg: string
-): { subject: string; body: string } {
-  const shortTopic = researchSummary
-    ? researchSummary
-        .replace(/^.*?(?:Research|Focus):\s*/i, "")
-        .split(/[.;]/)[0]
-        .trim()
-        .slice(0, 90)
-    : subfield;
-
-  const subjectMap: Record<InquiryType, string> = {
-    PhD: `Prospective PhD Student Inquiry – ${shortTopic} (${institution})`,
-    PostDoc: `Postdoctoral Research Inquiry – ${shortTopic}`,
-    Master: `Master's Thesis / Project Inquiry – ${shortTopic}`,
-    JRF: `Application / Inquiry for JRF or Project Associate – ${shortTopic}`,
-    Internship: `Research Internship Inquiry – ${shortTopic}`,
-  };
-
-  const roleLineMap: Record<InquiryType, string> = {
-    PhD: `I am writing to express my strong interest in joining your research group at ${institution} as a PhD student.`,
-    PostDoc: `I am writing to inquire about potential postdoctoral opportunities in your research group at ${institution}.`,
-    Master: `I am writing to ask whether you are accepting Master's / thesis students in your group at ${institution}.`,
-    JRF: `I am writing to inquire about open JRF / Project Associate positions in your research group at ${institution}.`,
-    Internship: `I am writing to ask if you have research internship openings in your group at ${institution} for the upcoming term.`,
-  };
-
-  const senderName = studentName.trim() || "[Your Name]";
-  const bgLine = studentBg.trim()
-    ? studentBg.trim()
-    : `[Briefly mention your degree, university, relevant coursework/tools, and 1 paper or project related to ${subfield}.]`;
-
-  const body = `Dear Prof. ${professorName},
-
-${roleLineMap[intent]}
-
-I recently reviewed your group's work in ${field}, particularly on ${shortTopic}, and found it closely aligned with my background and research goals.
-
-${bgLine}
-
-I have attached my CV (and relevant publications/transcripts) for your consideration. Would you have a brief opportunity to let me know if openings are available for the upcoming cycle, or the best process to apply?
-
-Thank you very much for your time and consideration.
-
-Sincerely,
-${senderName}
-[University / Program]
-[Phone / Google Scholar / GitHub / Portfolio]`;
-
-  return { subject: subjectMap[intent], body };
-}
-
 export function OutreachEmailDraft({
   professorName,
   institution,
   field,
   subfield,
   email,
+  sharedEmail = false,
   researchSummary,
 }: Props) {
   const [intent, setIntent] = useState<InquiryType>("PhD");
@@ -93,20 +36,18 @@ export function OutreachEmailDraft({
   const [studentBg, setStudentBg] = useState("");
   const [copied, setCopied] = useState<"subject" | "body" | null>(null);
 
-  const { subject, body } = buildDraft(
+  const { subject, body } = buildOutreachDraft({
     intent,
     professorName,
     institution,
     field,
     subfield,
     researchSummary,
-    studentName,
-    studentBg
-  );
+    senderName: studentName,
+    background: studentBg,
+  });
 
-  const mailtoUrl = email
-    ? `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-    : null;
+  const mailtoUrl = email ? mailtoLink(email, subject, body) : null;
 
   async function copyText(kind: "subject" | "body", text: string) {
     try {
@@ -130,6 +71,13 @@ export function OutreachEmailDraft({
           <span className="mono-meta">No email indexed — copy draft for contact form</span>
         )}
       </div>
+
+      {sharedEmail && (
+        <p className="alert alert-error" style={{ marginBottom: "12px", fontSize: "0.84rem" }}>
+          This address is shared by several people (an office or department). Look for a
+          personal address on the lab page first.
+        </p>
+      )}
 
       <div className="chip-grid" style={{ marginBottom: "12px" }}>
         {(Object.keys(INTENT_LABELS) as InquiryType[]).map((key) => (
