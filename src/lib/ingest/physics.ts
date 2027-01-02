@@ -165,20 +165,17 @@ export interface SyncSummary {
   source: string;
 }
 
-/** Most INSPIRE listings are physics; some are purely computing, maths or biology. */
-function fieldOfJob(categories: string[]): { field: string; subfield: string } | null {
-  const outside = categories.map((c) => c.toLowerCase().split(".")[0]);
-  if (!outside.length) return null;
-  if (outside.every((c) => c === "cs" || c === "stat")) {
-    return { field: "Computer Science", subfield: "Artificial Intelligence & Machine Learning" };
-  }
-  if (outside.every((c) => c === "math")) {
-    return { field: "Mathematics", subfield: "Pure Mathematics & Algebra" };
-  }
-  if (outside.every((c) => c === "q-bio")) {
-    return { field: "Biology & Life Sciences", subfield: "Genomics & Bioinformatics" };
-  }
-  return null;
+const OTHER_FIELDS: Record<string, { field: string; subfield: string }> = {
+  cs: { field: "Computer Science", subfield: "Artificial Intelligence & Machine Learning" },
+  stat: { field: "Computer Science", subfield: "Artificial Intelligence & Machine Learning" },
+  math: { field: "Mathematics", subfield: "Pure Mathematics & Algebra" },
+  "q-bio": { field: "Biology & Life Sciences", subfield: "Genomics & Bioinformatics" },
+};
+
+/** Most INSPIRE listings are physics; some name no physics category at all. */
+export function fieldOfJob(categories: string[]) {
+  const names = categories.map((c) => c.toLowerCase().split(".")[0]);
+  return names.every((c) => OTHER_FIELDS[c]) ? (OTHER_FIELDS[names[0]] ?? null) : null;
 }
 
 /** INSPIRE career stages of people who lead or belong to the permanent staff. */

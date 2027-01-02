@@ -8,6 +8,7 @@ import {
   personDetails,
   syncOrcidResearchers,
 } from "../src/lib/ingest/orcid-researchers";
+import { fieldOfJob } from "../src/lib/ingest/physics";
 import { tidyAfterSync } from "../src/lib/maintenance";
 import { fetchJson } from "../src/lib/net/json-api";
 
@@ -43,7 +44,7 @@ test("faculty titles are recognised in several languages", () => {
   ]) assert.ok(isSeniorRole(role), role);
   for (const role of [
     "PhD Student", "Postdoctoral Researcher", "Post-doc, group leader track", "Research Assistant",
-    "Professor Emeritus", "Visiting Professor", "Teaching Assistant", "Software Engineer", "Professional Officer",
+    "Professor Emeritus", "Visiting Professor", "Teaching Assistant", "Software Engineer", "Assistant Lecturer", "Professional Officer",
     "PhD candidate with Professor Silva", "Adjunct Professor", "",
   ]) assert.ok(!isSeniorRole(role), role);
 });
@@ -67,7 +68,7 @@ test("social networks and unsafe addresses are not lab pages", () => {
         "https://www.linkedin.com/in/x", "https://scholar.google.com/citations?user=1",
         "https://scholar.google.com.br/citations?user=1", "https://x.com/someone",
         "https://github.com/someone", "http://lattes.cnpq.br/123", "http://127.0.0.1/a",
-        "javascript:alert(1)", "https://someone.github.io", "https://www.iq.usp.br/labs/silva",
+        "javascript:alert(1)", "http://a.edu/xhttp://a.edu/x", "https://someone.github.io", "https://www.iq.usp.br/labs/silva",
         "https://www.physics.ox.ac.uk/people/x",
       ].map((value) => ({ url: { value } })),
     },
@@ -150,4 +151,12 @@ test("old guesses are removed, and adverts are no longer lab pages", () => {
     { id: "contact:y", lab_url: null },
     { id: "ind:z", lab_url: "https://physics.example.edu/z" },
   ]);
+});
+
+test("jobs outside physics get their own field", () => {
+  assert.equal(fieldOfJob(["cs", "stat.ML"])?.field, "Computer Science");
+  assert.equal(fieldOfJob(["math"])?.field, "Mathematics");
+  assert.equal(fieldOfJob(["cs", "hep-ex"]), null);
+  assert.equal(fieldOfJob(["math-ph"]), null);
+  assert.equal(fieldOfJob([]), null);
 });

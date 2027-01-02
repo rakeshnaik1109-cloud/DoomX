@@ -566,7 +566,7 @@ export function getCountryBreakdown(field?: string): CountrySummary[] {
       `
       SELECT
         s.country_code,
-        s.country,
+        MIN(s.country) AS country,
         COUNT(DISTINCT s.id) AS scientists_count,
         (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' ${vacFilter}) AS open_vacancies_count,
         (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'PhD' ${vacFilter}) AS phd_count,
@@ -574,7 +574,7 @@ export function getCountryBreakdown(field?: string): CountrySummary[] {
         (SELECT COUNT(*) FROM vacancies v WHERE v.country_code = s.country_code AND v.status = 'open' AND v.degree_level = 'Master' ${vacFilter}) AS master_count
       FROM scientists s
       WHERE s.country_code != 'UN' ${sciFilter}
-      GROUP BY s.country_code, s.country
+      GROUP BY s.country_code
       ORDER BY scientists_count DESC, open_vacancies_count DESC
     `
     )

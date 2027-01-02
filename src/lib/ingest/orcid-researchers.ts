@@ -88,7 +88,7 @@ interface PersonResponse {
 const SENIOR =
   /\bprof\b|profess?or|professeur|\bcatedr[aá]tic|\b(?:senior |university |associate )?lecturer\b|\bdozent|\bdocent|\breader\b|\bfaculty\b|ma[iî]tre de conf|\bprivatdozent|\b(?:group|team|lab(?:oratory)?|research|unit) (?:leader|head)\b|\bprincipal investigator\b|\binvestigador[ae]? principal|\bdirecteur de recherche|\bdirect(?:or|ora) de investigaci|\bhead of (?:the )?(?:\w+ )?(?:group|lab|department|unit)|教授|준교수|교수/i;
 const NOT_SENIOR =
-  /\bpost-?\s?doc|\bph\.?d\b.*\b(?:student|candidate)|\bstudent|\bdoctorand|\bemerit|\bretired|\bformer\b|\badjunct|\bvisiting|\bguest\b|\bhonorary|\bassistant to\b|\b(?:research|teaching) assistant\b|\bprof(?:essor|esor)a? (?:de )?(?:secundaria|ensino m[eé]dio)|\bschool teacher/i;
+  /\bpost-?\s?doc|\bph\.?d\b.*\b(?:student|candidate)|\bstudent|\bdoctorand|\bemerit|\bretired|\bformer\b|\badjunct|\bassistant lecturer|\bvisiting|\bguest\b|\bhonorary|\bassistant to\b|\b(?:research|teaching) assistant\b|\bprof(?:essor|esor)a? (?:de )?(?:secundaria|ensino m[eé]dio)|\bschool teacher/i;
 
 export const isSeniorRole = (role: string) => SENIOR.test(role) && !NOT_SENIOR.test(role);
 
@@ -128,6 +128,8 @@ const NOT_A_LAB_PAGE =
 export function personDetails(data: PersonResponse): PersonDetails {
   const websites = (data["researcher-urls"]?.["researcher-url"] ?? [])
     .map((u) => u.url?.value?.trim() ?? "")
+    // Some entries are two addresses pasted together.
+    .filter((u) => (u.match(/https?:/gi) ?? []).length === 1)
     .filter((u) => isPublicHttpUrl(u) && isDirectFacultyOrLabUrl(u))
     .filter((u) => {
       const host = new URL(u).hostname;
@@ -253,7 +255,7 @@ export async function syncOrcidResearchers(options: OrcidOptions = {}) {
         ([field, subfield, keywords]) => ({ field, subfield, keyword: keywords[i] })
       )
     );
-    const searches = Math.min(options.searches ?? 10, terms.length);
+    const searches = Math.min(options.searches ?? 16, terms.length);
     const first = Math.floor(now.getTime() / (6 * 3600_000)) * searches;
     const found = new Map<string, Found>();
     for (let i = first; i < first + searches; i++) {

@@ -20,7 +20,7 @@ export interface ExtractedVacancy {
 }
 
 /** Raise this when the rules change, so unchanged pages are read again. */
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 3;
 
 const SUBPAGE_REGEX =
   /(position|opening|vacanc|join|career|phd|ph\.d|postdoc|post-doc|doctora|master|recruit|opportunit|\bjobs?\b|thesis|hiring|prospective|stellen|karriere|offene|abschlussarbeit|emploi|recrutement|rejoindre|empleo|oferta|vagas|oportunidad|lavora|募集|採用|招生|招聘|채용|모집)/i;
@@ -28,7 +28,7 @@ const SUBPAGE_REGEX =
 // Accented and CJK letters are not "word" characters to \b, so phrases in other
 // languages are matched as plain text.
 const HIRING_SIGNAL_REGEX =
-  /\b(?:open(?:ing)? positions?|openings?\b|positions? (?:is |are )?(?:currently |now )?(?:open|available)|vacanc(?:y|ies)|(?:we|i) (?:are|am) (?:currently |now |always |actively )?(?:hiring|recruiting|looking for|seeking)|(?:is|are) (?:currently |now |always |actively )?(?:hiring|recruiting|looking for|seeking)|looking for (?:a|an|motivated|highly|talented|new)|seeking (?:a|an|motivated|highly|talented)|applications? (?:is|are) invited|invites? applications?|applications? (?:is|are) (?:now )?open|accepting (?:new )?(?:applications|students|ph\.?d)|prospective students|apply now|apply by|fellowships? available|funded ph\.?d|funded postdoc|join (?:our|the|my) (?:group|lab|team)|available for motivated|interested candidates|(?:email|send)(?: me| us)? your cv|thesis topics?|master(?:'s)? thesis|ph\.?d\.? positions?|doctoral positions?|post-?doc(?:toral)? positions?|post-?doc(?:toral)? fellowships?|research interns?|summer interns?|project associate|project assistant)\b|stellenausschreibung|offene stelle|stellenangebot|wir suchen|abschlussarbeiten|offre de th[eè]se|offres? de stage|poste ouvert|postes ouverts|nous recherchons|nous recrutons|candidatures? ouvertes?|convocatoria abierta|se busca|buscamos|plazas? disponibles?|vagas? abertas?|bolsas? de (?:doutorado|mestrado|p[oó]s)|posizioni aperte|cerchiamo|募集|招生|招聘|诚聘|모집|채용/i;
+  /\b(?:open(?:ing)? positions?|openings?\b|positions? (?:is |are )?(?:currently |now )?(?:open|available)|vacanc(?:y|ies)|(?:we|i) (?:are|am) (?:currently |now |always |actively )?(?:hiring|recruiting|looking for|seeking)|(?:is|are) (?:currently |now |always |actively )?(?:hiring|recruiting|looking for|seeking)|looking for (?:a|an|motivated|highly|talented|new)|seeking (?:a|an|motivated|highly|talented)|applications? (?:is|are) invited|invites? applications?|applications? (?:is|are) (?:now )?open|accepting (?:new )?(?:applications|students|ph\.?d)|prospective students|apply now|apply by|fellowships? available|funded ph\.?d|funded postdoc|join (?:our|the|my) (?:group|lab|team)|available for motivated|interested candidates|(?:email|send)(?: me| us)? your cv|thesis topics|master(?:'s)? thesis|ph\.?d\.? positions?|doctoral positions?|post-?doc(?:toral)? positions?|post-?doc(?:toral)? fellowships?|research interns?|summer interns?|project associate|project assistant)\b|stellenausschreibung|offene stelle|stellenangebot|wir suchen|abschlussarbeiten|offre de th[eè]se|offres? de stage|poste ouvert|postes ouverts|nous recherchons|nous recrutons|candidatures? ouvertes?|convocatoria abierta|se busca|buscamos|plazas? disponibles?|vagas? abertas?|bolsas? de (?:doutorado|mestrado|p[oó]s)|posizioni aperte|cerchiamo|募集|招生|招聘|诚聘|모집|채용/i;
 
 const DEGREE_CONTEXT_REGEX =
   /\b(?:ph\.?\s?d|int\.?-?ph\.?d|doctoral|doctorate|doctorant|doctorado|doutorado|dottorato|doktorand\w*|promotion|post-?doc\w*|master(?:'s)?|masterarbeit|mestrado|maestr[ií]a|m\.?sc\.?|m\.?tech\.?|jrf|srf|junior research fellow|senior research fellow|project associate|project assistant|research assistant|research intern|summer intern|intern(?:ship)?|faculty|assistant professor|tenure[- ]track)\b|th[eè]se|博士|硕士|碩士|修士|ポスドク|研究員|박사|석사/i;
@@ -39,6 +39,18 @@ const NEGATIVE_REGEX =
 /** The subset of the above that talks about openings rather than people. */
 const NO_OPENINGS_REGEX =
   /\b(?:no (?:current |currently )?(?:open |available |new )?(?:positions?|vacanc(?:y|ies)|openings?)|(?:not|(?:do|does|are|is|wo|ca)n['’]?t|cannot) (?:currently |presently |actively )?(?:have any |have )?(?:any )?(?:hiring|recruiting|accepting|open positions?|openings?)|no longer (?:accepting|available|open)|(?:filled|closed))\b/i;
+
+/** Lines of a CV: "PhD in 1979", "PhD (2011)", "Thesis title: …", "his PhD". */
+const BIOGRAPHY_REGEX =
+  /\bthesis (?:topic|title)\s*:|\b(?:my|his|her) (?:ph\.?\s?d|doctora\w+|master|m\.?sc|post-?doc)/i;
+const DEGREE_YEAR_REGEX =
+  /\b(?:ph\.?\s?d|doctorate|m\.?sc|b\.?sc|master(?:'s)?(?: thesis)?|post-?doc\w*)\.?,?(?: degree)?\s*(?:in\s+|\(|,\s*)?((?:19|20)\d\d)\b/gi;
+
+function isBiography(text: string, now: Date): boolean {
+  if (BIOGRAPHY_REGEX.test(text)) return true;
+  const years = Array.from(text.matchAll(DEGREE_YEAR_REGEX), (m) => Number(m[1]));
+  return years.some((y) => y < now.getUTCFullYear() - 1);
+}
 
 const SUBFIELD_RULES: Array<{ subfield: string; pattern: RegExp }> = [
   {
@@ -328,7 +340,7 @@ export function extractVacanciesFromText(
     // "No open positions" may directly follow an "Open PhD positions" heading.
     if (NEGATIVE_REGEX.test(evidence)) continue;
     if (lines[i].length < 60 && NO_OPENINGS_REGEX.test(next)) continue;
-    if (isOutdated(evidence, now)) continue;
+    if (isOutdated(evidence, now) || isBiography(evidence, now)) continue;
 
     const context = [lines[i], next, lines[i + 2] || ""].join(" ");
     const deadline = parseDeadlineFromText(context);

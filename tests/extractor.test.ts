@@ -117,3 +117,21 @@ describe("stripHtml", () => {
     assert.equal(stripHtml("&amp;lt;b&amp;gt; &lt;i&gt; R&amp;D"), "&lt;b&gt; <i> R&D");
   });
 });
+
+describe("lines seen on real pages", () => {
+  it("does not take a CV for an opening", () => {
+    for (const line of [
+      "Phd in 1979 from Flinders University, Adelaide. Thesis topic: Electron Collisions with Alkali Atoms",
+      "PhD (2011), postdoctoral fellowship at Example University",
+      "During his PhD he held a funded PhD position in Vienna",
+    ]) assert.deepEqual(levels(line), [], line);
+  });
+  it("still finds the genuine ones", () => {
+    for (const [line, level] of [
+      ["Seeking a few Research Scientists, Postdoctoral Researchers, or Research Associates (26-443) Open until filled", "PostDoc"],
+      ["We have several PhD positions for motivated candidates interested in one the following areas:", "PhD"],
+      ["Open postdoc position. Applicants must have completed a PhD.", "PostDoc"],
+      ["PhD positions 2027 are open", "PhD"],
+    ]) assert.deepEqual(levels(line), [level], line);
+  });
+});

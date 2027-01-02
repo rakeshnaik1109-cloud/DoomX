@@ -1,0 +1,39 @@
+name: Trial of live sources (temporary)
+on:
+  push:
+    branches: ["claude/compassionate-franklin-tvznnu"]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: "npm" }
+      - run: npm ci
+      - run: |
+          cat > trial.mts <<'X'
+          import { syncMultiFieldFromOpenSources } from "./src/lib/ingest/multi-field";
+          import { tidyAfterSync } from "./src/lib/maintenance";
+          import { crawlScientistWebpages } from "./src/lib/crawler/monitor";
+          import { getDb } from "./src/lib/db";
+          async function main() {
+            for (const f of ["Computer Science", "Chemistry"]) await syncMultiFieldFromOpenSources(f);
+            const d = getDb();
+            tidyAfterSync();
+            const show = (t: string, s: string) => { console.log("## " + t); for (const r of d.prepare(s).all()) console.log(Object.values(r as object).join(" | ")); };
+            const t0 = Date.now();
+            const a = await crawlScientistWebpages({ limit: 450, concurrency: 12, timeBudgetMs: 8 * 60_000 });
+            console.log("FIRST", Math.round((Date.now() - t0) / 1000), JSON.stringify({ ...a, outcomes: 0 }));
+            show("openings", "select degree_level,title,source_url,substr(replace(description,char(10),' '),1,200) from vacancies where source='lab-crawler'");
+            d.exec("delete from scientists where last_crawled_at is null");
+            const b = await crawlScientistWebpages({ limit: 450, concurrency: 12, timeBudgetMs: 8 * 60_000 });
+            console.log("SECOND", JSON.stringify({ ...b, outcomes: 0 }));
+            show("updates", "select update_type,url,substr(summary,1,220) from webpage_updates");
+            console.log("END");
+          }
+          main();
+          X
+          npx tsx trial.mts
