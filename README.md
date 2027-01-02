@@ -43,7 +43,7 @@ npm run build:pages  # write pages-dist/
 | `npm run crawl` | Refresh sources, tidy the data, check lab pages, close old openings |
 | `npm run build:pages` | Build the public site |
 | `npm run moderate` | Review entries and corrections sent by visitors |
-| `npm run lint` / `typecheck` / `test` | Checks, also run on GitHub for every push |
+| `npm run lint` / `typecheck` / `test` / `test:site` | Checks, also run on GitHub for every push |
 
 ## Settings
 

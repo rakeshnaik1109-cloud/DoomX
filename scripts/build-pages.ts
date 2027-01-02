@@ -9,7 +9,7 @@ import { getCountryBreakdown, getDirectoryStats, getRecentWebpageUpdates } from 
 import { buildVacancyFeed, feedSlug } from "../src/lib/shared/feed";
 
 const ROOT = process.cwd();
-const OUT = path.join(ROOT, "pages-dist");
+const OUT = path.resolve(ROOT, process.env.DOOMX_OUT_DIR || "pages-dist");
 const SITE_URL = (
   process.env.DOOMX_SITE_URL || "https://rakeshnaik1109-cloud.github.io/DoomX/"
 ).replace(/\/*$/, "/");
