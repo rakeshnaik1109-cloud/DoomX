@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const DB_PATH = process.env.DOOMX_DB_PATH
-  ? path.resolve(process.env.DOOMX_DB_PATH)
-  : path.join(process.cwd(), "data", "doomx.db");
-const DATA_DIR = path.dirname(DB_PATH);
+/** Read on first use, not on import, so that tests can point it elsewhere. */
+export function getDbPath(): string {
+  return process.env.DOOMX_DB_PATH
+    ? path.resolve(process.env.DOOMX_DB_PATH)
+    : path.join(process.cwd(), "data", "doomx.db");
+}
 
 let dbInstance: DatabaseSync | null = null;
 
@@ -48,11 +50,11 @@ function migrate(db: DatabaseSync) {
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
 
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(path.dirname(getDbPath()))) {
+    fs.mkdirSync(path.dirname(getDbPath()), { recursive: true });
   }
 
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(getDbPath());
   db.exec(`
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
@@ -238,9 +240,6 @@ export function checkpointAndCloseDb() {
   dbInstance = null;
 }
 
-export function getDbPath(): string {
-  return DB_PATH;
-}
 
 /** Folder holding the committed faculty snapshots used when a site is down. */
 export function getSnapshotDir(): string {
