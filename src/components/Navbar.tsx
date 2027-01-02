@@ -87,16 +87,19 @@ export function Navbar() {
 
           <div className="header-actions">
             {syncNotice && <span className="mono-meta">{syncNotice}</span>}
-            <button
-              type="button"
-              id="btn-sync-sources"
-              onClick={handleSync}
-              disabled={syncing}
-              className="btn btn-secondary btn-sm"
-              title="Refresh scientists and vacancies across all academic fields"
-            >
-              {syncing ? "Syncing..." : "↻ Sync All Fields"}
-            </button>
+            {/* In production this needs the admin token, so it is not offered. */}
+            {process.env.NODE_ENV === "development" && (
+              <button
+                type="button"
+                id="btn-sync-sources"
+                onClick={handleSync}
+                disabled={syncing}
+                className="btn btn-secondary btn-sm"
+                title="Refresh scientists and vacancies across all academic fields"
+              >
+                {syncing ? "Syncing..." : "↻ Sync All Fields"}
+              </button>
+            )}
           </div>
         </div>
       </header>
