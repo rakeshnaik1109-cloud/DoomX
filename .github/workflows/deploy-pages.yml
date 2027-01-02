@@ -1,55 +1,73 @@
-name: Deploy DoomX Academia to GitHub Pages
+name: Refresh data and publish the site
 
 on:
   push:
     branches: ["main"]
   schedule:
-    # Auto-refresh global scientist & vacancy data every 6 hours and republish
-    - cron: "0 */6 * * *"
+    # Off the full hour, when GitHub delays scheduled runs most.
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
+  checks:
+    # Scheduled runs use code that was already checked when it was pushed.
+    if: github.event_name != 'schedule'
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.result != 'failure' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
+      - run: npm ci
 
-      - name: Install dependencies
-        run: npm ci
+      # The database remembers what each lab page looked like last time. Without
+      # it, every run would start from nothing and no change could be noticed.
+      - name: Restore the database of the previous run
+        id: db
+        uses: actions/cache/restore@v4
+        with:
+          path: data/doomx.db
+          key: doomx-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: doomx-db-v1-
 
-      - name: Seed all fields & crawl webpages
+      # A code change only needs a rebuild when there is data already.
+      - name: Refresh sources and check lab pages
+        if: github.event_name != 'push' || steps.db.outputs.cache-matched-key == ''
         run: npm run crawl
 
-      - name: Build static GitHub Pages bundle
+      - name: Keep the database for the next run
+        if: github.event_name != 'push' || steps.db.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/doomx.db
+          key: doomx-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build the site
         run: npm run build:pages
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: ./pages-dist
-
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4

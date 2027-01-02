@@ -1,0 +1,42 @@
+name: Checks
+
+on:
+  push:
+    branches-ignore: ["main"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t doomx .
+      - name: Start it and check that it answers with data
+        run: |
+          docker run -d --name doomx -p 3000:3000 doomx
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:3000/api/stats -o stats.json; then break; fi
+            sleep 2
+          done
+          cat stats.json
+          node -e "const s=JSON.parse(require('fs').readFileSync('stats.json','utf8')); if (!/\"total_scientists\":[1-9]/.test(JSON.stringify(s))) process.exit(1)"
